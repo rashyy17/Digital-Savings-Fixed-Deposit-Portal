@@ -1,0 +1,24 @@
+services:
+  db:
+    image: mcr.microsoft.com/mssql/server:2022-latest
+    environment:
+      ACCEPT_EULA: 'Y'
+      MSSQL_PID: Developer
+      MSSQL_SA_PASSWORD: ${SQL_PASSWORD:?Set SQL_PASSWORD in .env}
+    volumes:
+      - sql-data:/var/opt/mssql
+    restart: unless-stopped
+  app:
+    build: .
+    environment:
+      ASPNETCORE_URLS: http://+:8080
+      ConnectionStrings__Bank: 'Server=db,1433;Database=SavingsPortal;User Id=sa;Password=${SQL_PASSWORD:?Set SQL_PASSWORD};Encrypt=True;TrustServerCertificate=True'
+      Demo__CustomerPassword: ${CUSTOMER_PASSWORD:?Set CUSTOMER_PASSWORD}
+      Demo__AdminPassword: ${ADMIN_PASSWORD:?Set ADMIN_PASSWORD}
+    ports:
+      - '127.0.0.1:8080:8080'
+    depends_on:
+      - db
+    restart: unless-stopped
+volumes:
+  sql-data:
