@@ -77,9 +77,29 @@ customer.MapPost("/withdraw",(AmountRequest r,ClaimsPrincipal u,BankService s)=>
 customer.MapPost("/fds",(OpenRequest r,ClaimsPrincipal u,BankService s)=>s.Open(UserId(u),r.Amount,r.TenureMonths));
 customer.MapPost("/fds/{id:int}/close",(int id,ClaimsPrincipal u,BankService s)=>s.Close(UserId(u),id));
 api.MapGet("/admin/report",(BankService s)=>s.AdminReport()).RequireAuthorization(p=>p.RequireRole("Admin"));
+// Demo onboarding is admin-only; a caller cannot choose an elevated role.
+writes.MapPost("/admin/customers",async(CreateCustomerRequest req,BankDb db,PasswordHasher<Customer> hasher)=>{
+    var name=req.Name?.Trim(); var email=req.Email?.Trim().ToLowerInvariant();
+    if(string.IsNullOrWhiteSpace(name)||name.Length>100||string.IsNullOrWhiteSpace(email)||email.Length>254||
+        !new System.ComponentModel.DataAnnotations.EmailAddressAttribute().IsValid(email)||
+        string.IsNullOrWhiteSpace(req.Password)||req.Password.Length<12||req.Password.Length>256)
+        return Results.BadRequest(new{detail="Enter a name, a valid email and a password of 12–256 characters."});
+    if(await db.Customers.AnyAsync(c=>c.Email==email)) return Results.Conflict(new{detail="This email is already registered."});
+    var customer=new Customer{Name=name,Email=email,Role="Customer",Account=new SavingsAccount{Balance=0m}};
+    customer.PasswordHash=hasher.HashPassword(customer,req.Password);
+    db.Customers.Add(customer);
+    try { await db.SaveChangesAsync(); }
+    catch(DbUpdateException e) when(e.InnerException is Microsoft.Data.SqlClient.SqlException sql && sql.Number is 2601 or 2627) {
+        return Results.Conflict(new{detail="This email is already registered."});
+    }
+    return Results.Ok(new{customer.Id,customer.Name,customer.Email,customer.Role});
+}).RequireAuthorization(p=>p.RequireRole("Admin"));
+
 writes.MapPost("/admin/process-interest",(BankService s)=>s.ProcessInterest()).RequireAuthorization(p=>p.RequireRole("Admin"));
 app.MapFallbackToFile("index.html");
 app.Run();
 record LoginRequest(string Email,string Password);
 record AmountRequest(decimal Amount);
 record OpenRequest(decimal Amount,int TenureMonths);
+
+record CreateCustomerRequest(string? Name,string? Email,string? Password);

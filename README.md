@@ -49,3 +49,7 @@ Keep the SSH session open and visit http://localhost:8080. This verifies AWS dep
 
 ## API
 GET `/api/health`, `/api/csrf`, `/api/me`, `/api/dashboard`, `/api/admin/report`. POST `/api/login`, `/api/logout`, `/api/deposit`, `/api/withdraw`, `/api/fds`, `/api/fds/{id}/close`, `/api/admin/process-interest`. POST requests require an antiforgery token obtained from GET `/api/csrf`; login uses cookie authentication. Roles and account ownership are checked server-side. See `docs/architecture.md` for choices and limitations.
+
+### Admin customer onboarding
+
+An authenticated administrator can create additional demo customers from the admin panel (`POST /api/admin/customers`). The backend fixes the role to Customer, hashes the initial password, validates email and password, rejects duplicate emails, and inserts the user and zero-balance savings account together. No public registration, KYC or password-reset workflow is provided. Existing SQL Server volumes are preserved.

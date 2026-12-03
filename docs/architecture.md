@@ -9,3 +9,7 @@
 - Deployment: one x86-64 EC2 host with app and SQL containers, persistent SQL volume, database internal only, loopback app accessed via SSH tunnel. Single server is inexpensive/simple but not highly available. Developer Edition and privileged database login are acceptable for isolated demo only. Backups, HTTPS public access and least-privilege DB identity needed for real environments.
 - Schema provisioning: EnsureCreated for initial empty demo DB; SQL reference schema included. Not a migrations strategy: for evolving environments adopt tracked EF migrations with explicit review/deployment. Package ranges allow current patches; lock dependencies after restore/build before delivery.
 - Verification: pure xUnit tests cover calculation, maturity cap, leap year, month end and validation. Manual demo covers integration scenarios. Add real SQL integration tests for concurrency, authorization, atomicity and retry safety before production. The authoring environment had no .NET SDK or Docker, so compilation, tests, SQL execution and AWS deployment must be verified on the developer machine/EC2 before submission.
+
+### Demo customer onboarding
+
+Admin-only account provisioning uses the existing cookie authentication, role authorization, CSRF filter and password hasher. A unique email index protects against duplicate accounts, including concurrent requests. The customer and savings account are created in one EF Core SaveChanges operation. Public registration, identity verification and password reset are outside the demo scope.
