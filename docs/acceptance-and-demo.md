@@ -1,10 +1,25 @@
 # Acceptance and demonstration guide
 
 ## Evidence already recorded
-- Mac backend build successful; 13/13 xUnit cases passed (including after customer-onboarding patch).
-- React production build successful.
-- AWS Mumbai Docker app and SQL Server containers started; HTTP 200 from /api/health.
-- Operator confirmed updated application works.
+
+Verified on 7 December 2026 UTC, application revision `1c6b0b1`:
+
+| Check | Recorded result |
+|---|---|
+| ASP.NET Core build | Passed |
+| xUnit | 14 passed; 0 failed; 0 skipped |
+| React TypeScript production build | Passed |
+| AWS EC2 Mumbai deployment | Both containers running; API HTTP 200 |
+| Automatic interest processing | Startup worker completed successfully |
+| Acceptance script | All executed checks passed |
+| SQL reporting | All three required reports executed |
+| Financial reconciliation | Both discrepancy queries returned zero rows |
+| Non-zero accrual | Stored interest matched independent SQL calculations (65.75 and 0.66 INR) |
+| Restart persistence | Both containers restarted; all listed balances and totals remained unchanged |
+
+Acceptance coverage includes authentication, role restrictions, customer isolation, duplicate email, CSRF, invalid amounts, insufficient funds, backend FD rates, maturity value calculation, early closure, repeat closure rejection, ledger reconciliation, admin totals, pagination, password change, old-session rejection and same-day interest reprocessing.
+
+The restart check does not establish backup/restore or container replacement recovery. A dedicated maturity settlement test was requested separately; its output has not yet been recorded here. Concurrent financial requests have not been verified with a dedicated integration stress test. These are distinct from the calculation unit tests.
 
 ## Run automated acceptance checks
 With the EC2 instance running, establish your usual SSH tunnel to the current public IPv4 address. On the Mac, from the repo root:
@@ -15,7 +30,7 @@ python3 scripts/acceptance_test.py --process-interest
 
 The script asks for YES and prompts privately for the existing administrator password. It creates two QA customers with random passwords and synthetic transactions. It does not retain these passwords, reset the database, or change your existing users. The global interest trigger may update or settle any existing active demo FD. Do not run it against actual customer data. Avoid concurrent browser transactions while testing.
 
-The two QA customers should add 43,000 INR savings plus 30,000 INR active FD principal = 73,000 INR total, assuming the extra early-closed FD earns zero on the same UTC day. Other customers are included in the global report. The script prints failures and exits nonzero if an assertion fails. Run it once to avoid accumulating unnecessary accounts; a failed run can leave partial synthetic data.
+The enhanced test creates 16 additional INR 1 deposits. Its two QA customers therefore add 43,016 INR savings plus 30,000 INR active FD principal = 73,016 INR total, assuming the extra early-closed FD earns zero on the same UTC day. Other customers are included in the global report. The script prints failures and exits nonzero if an assertion fails. Run it once to avoid accumulating unnecessary accounts; a failed run can leave partial synthetic data.
 
 ## Execute the SQL reports
 On EC2, in the deployed project directory, run the original report file and the additional reconciliation checks. If you have not uploaded the additional SQL file, transfer it first. These commands use the existing DB password from the container environment without printing it.
@@ -47,7 +62,7 @@ Log in again if needed and compare records. To verify DB persistence across a da
 6. 5:00–6:00 — show SQL reports and reconciliation; show the latest unit test count and acceptance output if run.
 7. 6:00–7:00 — show EC2 Mumbai, docker compose ps and health endpoint; explain encrypted SSH tunnel, private database and production limitations.
 
-Do not claim a public live URL. Do not expose passwords, SSH keys, password hashes or AWS account details during recording. A same-day closure earns zero and does not demonstrate a non-zero premature penalty. The unit tests demonstrate that calculation. Real maturity settlement, concurrency and non-zero interest accrual still need controlled-date integration tests; do not edit the live database to simulate them.
+Do not claim a public live URL. Do not expose passwords, SSH keys, password hashes or AWS account details during recording. A same-day closure earns zero and does not demonstrate a non-zero premature penalty. The unit tests demonstrate that calculation. Non-zero interest accrual has been verified against SQL. Dedicated maturity settlement evidence is pending confirmation, and concurrent transaction integration stress testing remains unverified. Do not edit the live database to simulate these scenarios.
 
 ## Submission checklist
 - Verify remote main matches local HEAD and the repository opens publicly if company rules permit.

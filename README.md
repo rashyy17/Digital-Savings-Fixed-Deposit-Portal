@@ -1,6 +1,6 @@
 # Digital Savings & Fixed Deposit Portal
 
-A demonstration banking application for managing savings and fixed deposits. Built for a pre-onboarding technical assessment using ASP.NET Core 10, Entity Framework Core 10, React/TypeScript, SQL Server 2022 and xUnit. All balances and customers are synthetic; there is no real money movement or payment integration.
+A demonstration banking application for managing savings and fixed deposits. Built for a pre-onboarding technical assessment using ASP.NET Core 10, Entity Framework Core 10, React/TypeScript, SQL Server 2022 and xUnit. All balances are simulated; there is no real money movement or payment integration. Use synthetic customer identities for demonstrations and screenshots.
 
 ## Features
 
@@ -107,9 +107,9 @@ All POST requests require an antiforgery token obtained via `/api/csrf`. Authent
 
 ## Testing and demonstration
 
-Recorded development evidence: 13/13 xUnit tests passed on the Mac, React production build succeeded, Docker deployment on EC2 succeeded, and `/api/health` returned HTTP 200. Customer onboarding was subsequently reported working by the operator. These results do not prove every integration scenario.
+Recorded verification (7 December 2026 UTC; application revision `1c6b0b1`): 14/14 xUnit tests passed, the React production build succeeded, and the updated Docker deployment on AWS EC2 Mumbai returned HTTP 200 from `/api/health`. All checks executed by the acceptance script passed, including password change and older-session rejection, customer isolation, CSRF, FD calculations, pagination, and same-day interest reprocessing. The worker completed an automatic startup run. All three SQL reports executed; balance and FD reconciliation queries returned zero discrepancies. Independent SQL calculations matched non-zero stored interest. Both containers were restarted, and customer balances and aggregate deposits were unchanged. See the acceptance guide for the recorded scope and remaining verification limits.
 
-Run `python3 scripts/acceptance_test.py --process-interest` against the running demo through the localhost tunnel. It creates two synthetic customers and exercises authentication, authorization, CSRF, balance checks, transaction logs, FD calculations, early closure and admin reports. The script also checks password changes, session revocation, backend rates and transaction pagination. The optional interest flag processes all active demo FDs; do not use real customer data. See [acceptance and demo guide](docs/acceptance-and-demo.md) for SQL checks, persistence and remaining tests. No integration test results are claimed until the script has actually run.
+Run `python3 scripts/acceptance_test.py --process-interest` against the running demo through the localhost tunnel. It creates two synthetic customers and exercises authentication, authorization, CSRF, balance checks, transaction logs, FD calculations, early closure and admin reports. The script also checks password changes, session revocation, backend rates and transaction pagination. The optional interest flag processes all active demo FDs; do not use real customer data. See [acceptance and demo guide](docs/acceptance-and-demo.md) for SQL checks, persistence and remaining tests. The recorded run passed; repeating it creates more synthetic customers.
 
 ## Limitations
 
@@ -123,4 +123,4 @@ To present from an Apple Silicon Mac, start EC2, check its current public IPv4 a
 
 Password changes update the stored hash; the original seed password in `.env` is not rewritten and no longer authenticates that customer. Cookie validation compares a credential-version digest to the current database hash on authenticated requests; the extra lookup is a deliberate simplicity/security trade-off for this small demo. Already executing requests may finish. The new rate and history APIs do not change the database schema.
 
-The enhancement introduces an additional unit test; rerun builds and tests before claiming results for this revision.
+The enhanced revision passed all 14 existing unit tests. Rerun builds and tests after any future source changes.
