@@ -1,4 +1,6 @@
 using System.Security.Claims;
+using System.Security.Cryptography;
+using System.Text;
 using System.Threading.RateLimiting;
 using Bank.Api.Data;
 using Bank.Api.Domain;
@@ -12,11 +14,24 @@ using Microsoft.EntityFrameworkCore;
 var builder=WebApplication.CreateBuilder(args);
 builder.Services.AddDbContext<BankDb>(o=>o.UseSqlServer(builder.Configuration.GetConnectionString("Bank") ?? throw new InvalidOperationException("Set ConnectionStrings__Bank.")));
 builder.Services.AddScoped<BankService>();
+builder.Services.AddSingleton<InterestProcessor>();
+builder.Services.AddHostedService<InterestWorker>();
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddScoped<PasswordHasher<Customer>>();
 builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme).AddCookie(o=>{
     o.Cookie.Name="Bank.Session";o.Cookie.HttpOnly=true;o.Cookie.SameSite=SameSiteMode.Strict;o.Cookie.SecurePolicy=CookieSecurePolicy.SameAsRequest;
     o.ExpireTimeSpan=TimeSpan.FromHours(2);o.SlidingExpiration=false;
+    // A password change invalidates previously issued cookies without a schema change.
+    o.Events.OnValidatePrincipal=async c=>{
+        var principal=c.Principal;
+        var db=c.HttpContext.RequestServices.GetRequiredService<BankDb>();
+        if(int.TryParse(principal?.FindFirstValue(ClaimTypes.NameIdentifier),out var id)) {
+            var hash=await db.Customers.AsNoTracking().Where(x=>x.Id==id).Select(x=>x.PasswordHash).SingleOrDefaultAsync(c.HttpContext.RequestAborted);
+            if(hash is not null && principal!.FindFirstValue("credential-version")==CredentialVersion(hash)) return;
+        }
+        c.RejectPrincipal();
+        await c.HttpContext.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
+    };
     o.Events.OnRedirectToLogin=c=>{c.Response.StatusCode=401;return Task.CompletedTask;};
     o.Events.OnRedirectToAccessDenied=c=>{c.Response.StatusCode=403;return Task.CompletedTask;};
 });
@@ -24,6 +39,7 @@ builder.Services.AddAuthorization();
 builder.Services.AddAntiforgery(o=>{o.HeaderName="X-CSRF-TOKEN";o.Cookie.SameSite=SameSiteMode.Strict;});
 builder.Services.AddRateLimiter(o=>{
     o.RejectionStatusCode=429;
+    o.AddPolicy("password-change",c=>RateLimitPartition.GetFixedWindowLimiter(c.User.FindFirstValue(ClaimTypes.NameIdentifier)??"unknown",_=>new FixedWindowRateLimiterOptions{PermitLimit=5,Window=TimeSpan.FromMinutes(1),QueueLimit=0}));
     o.AddPolicy("login",c=>RateLimitPartition.GetFixedWindowLimiter(c.Connection.RemoteIpAddress?.ToString()??"unknown",_=>new FixedWindowRateLimiterOptions{PermitLimit=10,Window=TimeSpan.FromMinutes(1),QueueLimit=0}));
 });
 var app=builder.Build();
@@ -63,15 +79,34 @@ writes.MapPost("/login",async (LoginRequest req,BankDb db,PasswordHasher<Custome
     if(string.IsNullOrWhiteSpace(req.Email)||string.IsNullOrWhiteSpace(req.Password)||req.Email.Length>254||req.Password.Length>256) return Results.BadRequest(new{detail="Enter valid credentials."});
     var email=req.Email.Trim().ToLowerInvariant();var u=await db.Customers.SingleOrDefaultAsync(x=>x.Email==email);
     if(u is null||hasher.VerifyHashedPassword(u,u.PasswordHash,req.Password)==PasswordVerificationResult.Failed) return Results.Unauthorized();
-    var identity=new ClaimsIdentity(new[]{new Claim(ClaimTypes.NameIdentifier,u.Id.ToString()),new Claim(ClaimTypes.Name,u.Name),new Claim(ClaimTypes.Role,u.Role)},CookieAuthenticationDefaults.AuthenticationScheme);
+    var identity=new ClaimsIdentity(new[]{new Claim(ClaimTypes.NameIdentifier,u.Id.ToString()),new Claim(ClaimTypes.Name,u.Name),new Claim(ClaimTypes.Role,u.Role),new Claim("credential-version",CredentialVersion(u.PasswordHash))},CookieAuthenticationDefaults.AuthenticationScheme);
     await ctx.SignInAsync(CookieAuthenticationDefaults.AuthenticationScheme,new ClaimsPrincipal(identity));
     return Results.Ok(new{u.Name,u.Role});
 }).RequireRateLimiting("login");
 api.MapGet("/me",(ClaimsPrincipal user)=>Results.Ok(new{name=user.Identity!.Name,role=user.FindFirstValue(ClaimTypes.Role)})).RequireAuthorization();
 writes.MapPost("/logout",async(HttpContext ctx)=>{await ctx.SignOutAsync();return Results.NoContent();}).RequireAuthorization();
+string CredentialVersion(string hash)=>Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(hash)));
 int UserId(ClaimsPrincipal user)=>int.Parse(user.FindFirstValue(ClaimTypes.NameIdentifier)!);
 api.MapGet("/dashboard",(ClaimsPrincipal u,BankService s)=>s.Dashboard(UserId(u))).RequireAuthorization(p=>p.RequireRole("Customer"));
+api.MapGet("/fd-options",()=>Interest.Offers()).RequireAuthorization(p=>p.RequireRole("Customer"));
+api.MapGet("/transactions",(int? page,int? pageSize,ClaimsPrincipal u,BankService s)=>s.TransactionHistory(UserId(u),page??1,pageSize??20)).RequireAuthorization(p=>p.RequireRole("Customer"));
 var customer=writes.MapGroup("").RequireAuthorization(p=>p.RequireRole("Customer"));
+customer.MapPost("/change-password",async(ChangePasswordRequest req,ClaimsPrincipal u,BankDb db,PasswordHasher<Customer> hasher,HttpContext ctx)=>{
+    if(string.IsNullOrEmpty(req.CurrentPassword)||req.CurrentPassword.Length>256||string.IsNullOrWhiteSpace(req.NewPassword)||req.NewPassword.Length<12||req.NewPassword.Length>256||req.NewPassword==req.CurrentPassword)
+        return Results.BadRequest(new{detail="Enter your current password and a different new password of 12–256 characters."});
+    var customerId = UserId(u);
+    var account=await db.Customers.AsNoTracking().SingleAsync(x=>x.Id==customerId,ctx.RequestAborted);
+    if(hasher.VerifyHashedPassword(account,account.PasswordHash,req.CurrentPassword)==PasswordVerificationResult.Failed)
+        return Results.BadRequest(new{detail="Current password is incorrect."});
+    var oldHash=account.PasswordHash;
+    var newHash=hasher.HashPassword(account,req.NewPassword);
+    // Conditional update prevents two concurrent password changes overwriting one another.
+    var updated=await db.Customers.Where(x=>x.Id==account.Id && x.PasswordHash==oldHash)
+        .ExecuteUpdateAsync(s=>s.SetProperty(x=>x.PasswordHash,newHash),ctx.RequestAborted);
+    if(updated!=1) return Results.Conflict(new{detail="Password was changed in another session. Sign in again."});
+    await ctx.SignOutAsync();
+    return Results.NoContent();
+}).RequireRateLimiting("password-change");
 customer.MapPost("/deposit",(AmountRequest r,ClaimsPrincipal u,BankService s)=>s.ChangeBalance(UserId(u),r.Amount,true));
 customer.MapPost("/withdraw",(AmountRequest r,ClaimsPrincipal u,BankService s)=>s.ChangeBalance(UserId(u),r.Amount,false));
 customer.MapPost("/fds",(OpenRequest r,ClaimsPrincipal u,BankService s)=>s.Open(UserId(u),r.Amount,r.TenureMonths));
@@ -95,7 +130,7 @@ writes.MapPost("/admin/customers",async(CreateCustomerRequest req,BankDb db,Pass
     return Results.Ok(new{customer.Id,customer.Name,customer.Email,customer.Role});
 }).RequireAuthorization(p=>p.RequireRole("Admin"));
 
-writes.MapPost("/admin/process-interest",(BankService s)=>s.ProcessInterest()).RequireAuthorization(p=>p.RequireRole("Admin"));
+writes.MapPost("/admin/process-interest",(InterestProcessor processor,CancellationToken ct)=>processor.RunAsync(ct)).RequireAuthorization(p=>p.RequireRole("Admin"));
 app.MapFallbackToFile("index.html");
 app.Run();
 record LoginRequest(string Email,string Password);
@@ -103,3 +138,5 @@ record AmountRequest(decimal Amount);
 record OpenRequest(decimal Amount,int TenureMonths);
 
 record CreateCustomerRequest(string? Name,string? Email,string? Password);
+
+record ChangePasswordRequest(string? CurrentPassword,string? NewPassword);

@@ -12,5 +12,10 @@ public class InterestTests {
     [Fact] public void MonthEndDateClamps()=>Assert.Equal(new DateOnly(2026,4,30),new DateOnly(2026,1,31).AddMonths(3));
     [Theory][InlineData(0)][InlineData(-1)][InlineData(1.001)][InlineData(100000001)] public void InvalidAmounts(double amount)=>Assert.Throws<ArgumentException>(()=>BankService.ValidateAmount((decimal)amount));
     [Fact] public void UnsupportedTenure()=>Assert.Throws<ArgumentException>(()=>Interest.Rate(5));
+    [Fact] public void OffersMatchServerRates() {
+        var offers=Interest.Offers().ToArray();
+        Assert.Equal(new[]{3,6,12,24},offers.Select(o=>o.TenureMonths).ToArray());
+        Assert.All(offers,o=>Assert.Equal(o.AnnualRate,Interest.Rate(o.TenureMonths)));
+    }
     [Fact] public void ValidAmount()=>BankService.ValidateAmount(100.01m);
 }

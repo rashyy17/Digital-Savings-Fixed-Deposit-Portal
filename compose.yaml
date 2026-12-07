@@ -15,6 +15,8 @@ services:
       ConnectionStrings__Bank: 'Server=db,1433;Database=SavingsPortal;User Id=sa;Password=${SQL_PASSWORD:?Set SQL_PASSWORD};Encrypt=True;TrustServerCertificate=True'
       Demo__CustomerPassword: ${CUSTOMER_PASSWORD:?Set CUSTOMER_PASSWORD}
       Demo__AdminPassword: ${ADMIN_PASSWORD:?Set ADMIN_PASSWORD}
+      InterestProcessing__Enabled: ${INTEREST_ENABLED:-true}
+      InterestProcessing__IntervalSeconds: ${INTEREST_INTERVAL_SECONDS:-3600}
     ports:
       - '127.0.0.1:8080:8080'
     depends_on:

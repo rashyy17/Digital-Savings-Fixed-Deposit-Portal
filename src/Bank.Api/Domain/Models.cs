@@ -41,9 +41,13 @@ public class FixedDeposit {
     public byte[] Version {get;set;} = [];
 }
 public static class Interest {
-    public static decimal Rate(int months) => months switch { 3 => 4m, 6 => 5m, 12 => 6m, 24 => 6.5m, _ => throw new ArgumentException("Choose 3, 6, 12 or 24 months.") };
+    private static readonly IReadOnlyDictionary<int,decimal> Rates = new Dictionary<int,decimal>{{3,4m},{6,5m},{12,6m},{24,6.5m}};
+    public static IEnumerable<FdOffer> Offers() => Rates.OrderBy(x=>x.Key).Select(x=>new FdOffer(x.Key,x.Value));
+    public static decimal Rate(int months) => Rates.TryGetValue(months,out var rate) ? rate : throw new ArgumentException("Choose 3, 6, 12 or 24 months.");
     public static decimal Money(decimal value) => decimal.Round(value,2,MidpointRounding.AwayFromZero);
     public static decimal Calculate(decimal principal, decimal annualRate, DateOnly start, DateOnly end) => Money(principal * annualRate / 100m * Math.Max(0,end.DayNumber-start.DayNumber) / 365m);
     public static decimal Earned(FixedDeposit fd, DateOnly asOf, bool premature=false) => Calculate(fd.Principal, premature ? Math.Max(0m,fd.AnnualRate-1m) : fd.AnnualRate, fd.OpenedOn, asOf < fd.MaturesOn ? asOf : fd.MaturesOn);
     public static decimal MaturityValue(FixedDeposit fd) => fd.Principal + Earned(fd,fd.MaturesOn);
 }
+
+public record FdOffer(int TenureMonths, decimal AnnualRate);

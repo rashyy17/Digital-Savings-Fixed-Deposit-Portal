@@ -19,6 +19,18 @@ public class BankService(BankDb db, TimeProvider clock) {
         var fds=await db.FixedDeposits.AsNoTracking().Where(x=>x.AccountId==a.Id).OrderByDescending(x=>x.Id).ToListAsync();
         return new {a.Balance,Transactions=tx,FixedDeposits=fds.Select(View)};
     }
+    public async Task<object> TransactionHistory(int userId,int page,int pageSize) {
+        if(page<1 || pageSize<1 || pageSize>100) throw new ArgumentException("Page must be positive and page size must be 1–100.");
+        var a=await Account(userId);
+        var query=db.Transactions.AsNoTracking().Where(x=>x.AccountId==a.Id);
+        var total=await query.CountAsync();
+        var pages=Math.Max(1,(int)Math.Ceiling(total/(double)pageSize));
+        page=Math.Min(page,pages);
+        var items=await query.OrderByDescending(x=>x.CreatedAt).ThenByDescending(x=>x.Id)
+            .Skip((page-1)*pageSize).Take(pageSize)
+            .Select(x=>new{x.Id,x.Type,x.Amount,x.BalanceAfter,x.CreatedAt,x.FixedDepositId}).ToListAsync();
+        return new{Page=page,PageSize=pageSize,Total=total,TotalPages=pages,Items=items};
+    }
     public async Task<object> ChangeBalance(int userId,decimal amount,bool deposit) {
         ValidateAmount(amount); var a=await Account(userId);
         Post(a,deposit?amount:-amount,deposit?"Deposit":"Withdrawal");
@@ -41,15 +53,16 @@ public class BankService(BankDb db, TimeProvider clock) {
         fd.Payout=fd.Principal+fd.AccruedInterest; fd.ClosedOn=today; fd.Status=early?"Withdrawn":"Matured";
         Post(a,fd.Payout.Value,early?"FD Early Close":"FD Maturity",fd);
     }
-    public async Task<object> ProcessInterest() {
-        var today=Today; var ids=await db.FixedDeposits.AsNoTracking().Where(x=>x.Status=="Active").Select(x=>x.Id).ToListAsync();
+    public async Task<object> ProcessInterest(CancellationToken ct=default) {
+        var today=Today; var ids=await db.FixedDeposits.AsNoTracking().Where(x=>x.Status=="Active").Select(x=>x.Id).ToListAsync(ct);
         int accrued=0,matured=0,conflicts=0;
         foreach(var id in ids) {
+            ct.ThrowIfCancellationRequested();
             try {
-                var fd=await db.FixedDeposits.Include(x=>x.Account).SingleAsync(x=>x.Id==id);
+                var fd=await db.FixedDeposits.Include(x=>x.Account).SingleAsync(x=>x.Id==id,ct);
                 if(fd.Status!="Active") continue;
-                if(today>=fd.MaturesOn) {Settle(fd,fd.Account,today);await db.SaveChangesAsync();matured++;}
-                else {var interest=Interest.Earned(fd,today);if(interest!=fd.AccruedInterest){fd.AccruedInterest=interest;await db.SaveChangesAsync();accrued++;}}
+                if(today>=fd.MaturesOn) {Settle(fd,fd.Account,today);await db.SaveChangesAsync(ct);matured++;}
+                else {var interest=Interest.Earned(fd,today);if(interest!=fd.AccruedInterest){fd.AccruedInterest=interest;await db.SaveChangesAsync(ct);accrued++;}}
             } catch(DbUpdateConcurrencyException){conflicts++;}
             finally {db.ChangeTracker.Clear();}
         }

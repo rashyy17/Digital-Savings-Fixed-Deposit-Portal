@@ -1,55 +1,126 @@
 # Digital Savings & Fixed Deposit Portal
-A demo banking application: ASP.NET Core 10, EF Core 10, SQL Server, React/TypeScript, xUnit. No real funds or payment rails.
 
-## Setup
-Extract into your existing Git repository. Add the projects to your existing .NET 10 solution:
+A demonstration banking application for managing savings and fixed deposits. Built for a pre-onboarding technical assessment using ASP.NET Core 10, Entity Framework Core 10, React/TypeScript, SQL Server 2022 and xUnit. All balances and customers are synthetic; there is no real money movement or payment integration.
+
+## Features
+
+- Customer authentication, savings balance and recent transaction history.
+- Deposits and withdrawals with positive-amount validation and insufficient-funds checks.
+- Fixed deposits with server-controlled interest rates, maturity dates and early closure.
+- Full customer transaction history, paginated on the server.
+- Customer password change with current-password verification and revocation of older authentication cookies.
+- Administrator-only customer onboarding, customer and FD listings, and deposit totals.
+- Automatic interest processing on startup and hourly by default, with the manual administrator trigger retained.
+- SQL reporting queries and automated unit tests.
+
+## Architecture
+
+```mermaid
+flowchart TD
+    B[Browser] -->|SSH tunnel for private AWS demo| A[ASP.NET Core API + React static UI]
+    A --> S[BankService and interest rules]
+    S --> E[Entity Framework Core]
+    E --> D[(SQL Server 2022)]
+```
+
+The API is a small layered monolith. A single relational database and EF Core SaveChanges keep related money-moving writes atomic. SQL rowversion columns detect conflicting updates. React and the API are served from the same origin in deployment. The database is not published to the internet.
+
+See [architecture decisions](docs/architecture.md) for alternatives, security and limitations.
+
+## Business rules (illustrative)
+
+| Tenure | Annual rate |
+|---|---:|
+| 3 months | 4% |
+| 6 months | 5% |
+| 12 months | 6% |
+| 24 months | 6.5% |
+
+Amounts are INR, stored using decimal precision. Simple interest = principal × annual rate / 100 × elapsed calendar days / 365, rounded to two decimal places. Dates are UTC, maturity uses AddMonths, and interest stops at maturity. Early closure reduces the annual rate by one percentage point (not the principal). At settlement, principal and earned interest return to savings. Total deposits = savings + active FD principal, excluding unpaid accrued interest. Rates and policies are demo assumptions, not bank offers.
+
+## Build and unit tests
+
+Requirements: .NET 10 SDK, Node.js 22 (with npm), Git, and Docker Compose for the deployed application.
 
 ```bash
-dotnet sln add src/Bank.Api/Bank.Api.csproj tests/Bank.Tests/Bank.Tests.csproj
-printf '\n.env\n' >> .gitignore
 dotnet restore
 dotnet build
 dotnet test
+cd src/web
+npm ci
+npm run build
+cd ../..
 ```
 
-For the frontend, `cd src/web && npm install && npm run build`. Commit the generated package-lock.json. For development, run `npm run dev` (Vite proxies API calls to port 5080).
+The committed solution already references the API and test projects. The Vite dev server proxies `/api` to port 5080; running the frontend alone does not provide a database or backend.
 
-## SQL Server and running locally
-SQL Server Linux images officially support x86-64 Linux hosts only, not Apple Silicon emulation. Use the EC2 deployment below on Apple Silicon, then optionally use SSH tunnelling for local development. On a compatible x86-64 Linux Docker host:
+## Run on a compatible Linux x86-64 Docker host
 
 ```bash
 cp .env.example .env
-# Replace all three example secrets with distinct strong values (12+ characters).
+# Replace all three placeholders with distinct strong passwords (12+ characters).
 chmod 600 .env
 docker compose up --build -d
-docker compose logs -f app
+docker compose ps
+curl -i http://127.0.0.1:8080/api/health
 ```
 
-Open http://localhost:8080. The database is private to the Docker network and persistent. Sign in as `customer@example.com` or `admin@example.com` using the corresponding password you set. New accounts begin at zero. On first startup the app creates the demo schema and seed users; changing environment passwords after seeding does not rotate existing users. Do not delete the SQL volume unless you deliberately want to lose the demo data.
+Use `sudo` before Docker commands if your account requires it. The first startup creates the schema and seed accounts. Changing environment passwords afterwards does not rotate existing database user passwords. Never commit `.env` or private keys. Do not use `docker compose down -v` unless intentionally deleting all demo data.
 
-For local API development against a reachable SQL Server database, set `ConnectionStrings__Bank`, `Demo__CustomerPassword`, and `Demo__AdminPassword` as environment variables, then run `dotnet run --project src/Bank.Api --urls http://localhost:5080`. For development with a remote SQL instance, use an authorised encrypted connection or SSH tunnel; never expose port 1433 to the internet.
+Login with `admin@example.com` or `customer@example.com` and the respective password configured at startup. The admin can create new customers with independent credentials and zero opening balance.
 
-## AWS deployment (one service: EC2)
-Launch Ubuntu x86-64 EC2 (e.g. t3.medium or t3.large, 4 GB RAM minimum recommended for this demo, 30 GB EBS). Choose x86, not Graviton. Restrict inbound SSH 22 to your IP; no other inbound ports are needed for the private demo. Install Docker Engine and the Docker Compose plugin using official instructions (https://docs.docker.com/engine/install/ubuntu/). Copy your project to EC2 with `scp` or clone a private Git repository, then run the commands above on EC2. The demo binds HTTP to loopback only.
+SQL Server Linux containers require a supported x86-64 Linux host; the AWS deployment avoids Apple Silicon emulation. For API-only development against an authorised reachable SQL Server, set `ConnectionStrings__Bank`, `Demo__CustomerPassword`, and `Demo__AdminPassword`, then run `dotnet run --project src/Bank.Api --urls http://localhost:5080` and `npm run dev` inside `src/web`.
 
-On your Mac (replace placeholders):
+## AWS deployment and access
+
+Demonstrated on AWS EC2 in Mumbai (ap-south-1), Ubuntu 24.04 LTS, x86-64 m7i-flex.large (2 vCPUs, 8 GiB RAM). The reason for Mumbai is proximity to the assumed Indian users; this does not establish regulatory compliance. The app and SQL Server run in two Docker containers on one EC2 host, with a persistent SQL volume. Install Docker Engine and Compose from the official Ubuntu repository. Restrict SSH (22) to the operator's IP. No inbound HTTP, HTTPS or SQL ports are required for this private demonstration.
+
+From the operator's Mac, use the current EC2 public IP and your own private key:
 
 ```bash
-ssh -i /path/to/key.pem -L 8080:127.0.0.1:8080 ubuntu@EC2_PUBLIC_IP
+ssh -o IdentitiesOnly=yes -o ServerAliveInterval=60 -N \
+  -i /path/to/key.pem -L 8080:127.0.0.1:8080 ubuntu@EC2_PUBLIC_IP
 ```
 
-Keep the SSH session open and visit http://localhost:8080. This verifies AWS deployment via encrypted SSH tunnel without exposing credentials over public HTTP. If reviewers require a public URL, configure a domain and HTTPS reverse proxy, set cookie SecurePolicy.Always, restrict access, and then publish port 443. Do not expose the demo directly over plaintext HTTP. SQL Server Developer Edition is licensed for development/testing only. EC2 incurs charges; stop or terminate the instance after assessment (EBS and other resources may still incur charges).
+Keep the tunnel open and visit `http://localhost:8080`. This is a private cloud deployment, not a public application URL. If independent reviewer access is required, implement secure HTTPS and appropriate access control before exposing the app. Do not publish port 8080 or 1433. Use only synthetic data. Stop EC2 when not needed; the public IP may change and storage may still consume credits. SQL Server Developer Edition is for development/testing only.
 
-## Demo checklist
-1. Sign in as customer. Deposit 20,000; withdraw 1,000; attempt to withdraw 50,000 (reject).
-2. Open 10,000 FD for 12 months; savings is 9,000, active FD principal 10,000. Review maturity date, 6% annual rate and projected payout.
-3. Sign out, sign in as admin. Verify totals (19,000 excluding interest) and active FD. Run Process interest twice. Same-day interest is zero and repeat runs should not duplicate payments.
-4. Sign back in as customer. Close the FD. If same day, payout is principal only; savings becomes 19,000. Verify transaction log and FD status. A later early closure earns interest at 5% (6% minus 1 percentage point).
-5. Sign in as admin again and verify 0 active FD principal. Review SQL scripts and xUnit test output. Demonstrate future maturity with controlled test dates in unit tests; do not edit live balances to fake results.
+## API summary
 
-## API
-GET `/api/health`, `/api/csrf`, `/api/me`, `/api/dashboard`, `/api/admin/report`. POST `/api/login`, `/api/logout`, `/api/deposit`, `/api/withdraw`, `/api/fds`, `/api/fds/{id}/close`, `/api/admin/process-interest`. POST requests require an antiforgery token obtained from GET `/api/csrf`; login uses cookie authentication. Roles and account ownership are checked server-side. See `docs/architecture.md` for choices and limitations.
+| Method | Route | Access |
+|---|---|---|
+| GET | `/api/health`, `/api/csrf` | Anonymous |
+| POST | `/api/login` | Anonymous, rate-limited |
+| GET | `/api/me` | Signed in |
+| POST | `/api/logout` | Signed in |
+| GET | `/api/dashboard`, `/api/fd-options`, `/api/transactions?page=1&pageSize=20` | Customer |
+| POST | `/api/change-password` | Customer, rate-limited |
+| POST | `/api/deposit`, `/api/withdraw`, `/api/fds` | Customer |
+| POST | `/api/fds/{id}/close` | Owning customer |
+| GET | `/api/admin/report` | Administrator |
+| POST | `/api/admin/customers`, `/api/admin/process-interest` | Administrator |
 
-### Admin customer onboarding
+All POST requests require an antiforgery token obtained via `/api/csrf`. Authentication uses an HTTP-only cookie and framework password hashing. Customer IDs are derived from authenticated claims, not client-supplied account IDs.
 
-An authenticated administrator can create additional demo customers from the admin panel (`POST /api/admin/customers`). The backend fixes the role to Customer, hashes the initial password, validates email and password, rejects duplicate emails, and inserts the user and zero-balance savings account together. No public registration, KYC or password-reset workflow is provided. Existing SQL Server volumes are preserved.
+## Database and reports
+
+`sql/schema.sql` is a reference schema for a fresh database; normal demo startup uses EF Core EnsureCreated. Do not run the schema on an existing database. `sql/reports.sql` contains maturity value, interest accrual and customer-wise deposit summary queries. `sql/verify_demo.sql` contains read-only reconciliation checks for the demo database.
+
+## Testing and demonstration
+
+Recorded development evidence: 13/13 xUnit tests passed on the Mac, React production build succeeded, Docker deployment on EC2 succeeded, and `/api/health` returned HTTP 200. Customer onboarding was subsequently reported working by the operator. These results do not prove every integration scenario.
+
+Run `python3 scripts/acceptance_test.py --process-interest` against the running demo through the localhost tunnel. It creates two synthetic customers and exercises authentication, authorization, CSRF, balance checks, transaction logs, FD calculations, early closure and admin reports. The script also checks password changes, session revocation, backend rates and transaction pagination. The optional interest flag processes all active demo FDs; do not use real customer data. See [acceptance and demo guide](docs/acceptance-and-demo.md) for SQL checks, persistence and remaining tests. No integration test results are claimed until the script has actually run.
+
+## Limitations
+
+This is not production banking software. It lacks KYC, MFA, forgot-password and mandatory initial password rotation flows, a durable ledger with request idempotency keys, backup/restore testing, EF migrations, managed secrets and least-privilege database access. Automatic interest processing is in-process, not a durable external job. The demo uses a single server and a privileged SQL login; a public production service would require TLS, hardened cookie configuration, monitoring, high availability, disaster recovery and regulatory review. Session cookies may become invalid after the app container is recreated. Pure calculation tests do not replace database-backed concurrency and maturity settlement tests.
+
+## Interest processing and presentation
+
+The worker runs once on startup and every 3600 seconds by default, only while the app is running. The same scoped service is called by the manual admin endpoint; a singleton semaphore serialises both triggers within one process. SQL rowversion remains the database-level protection against concurrent financial updates. Interest is recalculated from elapsed UTC days, so a restart catches up; there is no extra interest for running more often. Optional `.env` settings: `INTEREST_ENABLED=false` disables automatic runs; `INTEREST_INTERVAL_SECONDS=10` permits a short demo interval (restore 3600 afterwards). Recreate the app with `docker compose up -d` after changing these settings. Do not delete the database volume.
+
+To present from an Apple Silicon Mac, start EC2, check its current public IPv4 and SSH security group, establish the SSH tunnel and open localhost:8080. An offline demo is not guaranteed because SQL Server does not officially support ARM emulation. Record a backup demo if required.
+
+Password changes update the stored hash; the original seed password in `.env` is not rewritten and no longer authenticates that customer. Cookie validation compares a credential-version digest to the current database hash on authenticated requests; the extra lookup is a deliberate simplicity/security trade-off for this small demo. Already executing requests may finish. The new rate and history APIs do not change the database schema.
+
+The enhancement introduces an additional unit test; rerun builds and tests before claiming results for this revision.
