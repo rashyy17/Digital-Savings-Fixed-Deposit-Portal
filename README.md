@@ -8,7 +8,7 @@ A demonstration banking application for managing savings and fixed deposits. Bui
 - Deposits and withdrawals with positive-amount validation and insufficient-funds checks.
 - Fixed deposits with server-controlled interest rates, maturity dates and early closure.
 - Full customer transaction history, paginated on the server.
-- Customer password change with current-password verification and revocation of older authentication cookies.
+- Customer password change on its own page, with current-password verification, a password policy (12–256 characters with uppercase, lowercase, number and special character) and revocation of older authentication cookies.
 - Administrator-only customer onboarding, customer and FD listings, and deposit totals.
 - Automatic interest processing on startup and hourly by default, with the manual administrator trigger retained.
 - SQL reporting queries and automated unit tests.
@@ -37,9 +37,10 @@ See [architecture decisions](docs/architecture.md) for alternatives, security an
 | `src/Bank.Api/Domain/Models.cs` | Entities and the `Interest` rate and calculation rules |
 | `src/Bank.Api/Data/BankDb.cs` | EF Core model, constraints, indexes and demo seeding |
 | `src/web/src/App.tsx` | Session state and API actions |
-| `src/web/src/components/` | `LoginForm`, `customer/` dashboard panels, `admin/` panel |
+| `src/web/src/components/` | `LoginForm`, `customer/` dashboard panels and change-password page, `admin/` panel |
 | `src/web/src/api.ts`, `types.ts`, `format.ts` | API helper with CSRF, response types, currency formatting |
-| `tests/Bank.Tests/` | `InterestTests` (calculations) and `BankServiceTests` (service behaviour) |
+| `src/Bank.Api/Domain/PasswordPolicy.cs` | Rules for new passwords |
+| `tests/Bank.Tests/` | `InterestTests` (calculations), `BankServiceTests` (service behaviour), `PasswordPolicyTests` |
 
 ## Business rules (illustrative)
 
@@ -123,7 +124,7 @@ All POST requests require an antiforgery token obtained via `/api/csrf`. Authent
 
 Recorded verification (7 December 2026 UTC; application revision `1c6b0b1`): 14/14 xUnit tests passed, the React production build succeeded, and the updated Docker deployment on AWS EC2 Mumbai returned HTTP 200 from `/api/health`. All checks executed by the acceptance script passed, including password change and older-session rejection, customer isolation, CSRF, FD calculations, pagination, and same-day interest reprocessing. The worker completed an automatic startup run. All three SQL reports executed; balance and FD reconciliation queries returned zero discrepancies. Independent SQL calculations matched non-zero stored interest. Both containers were restarted, and customer balances and aggregate deposits were unchanged. See the acceptance guide for the recorded scope and remaining verification limits.
 
-The unit tests now number 22: 14 interest and validation tests plus 8 BankService tests (deposit/withdrawal, overdraft rejection, FD opening, early closure, maturity settlement paid once, accrual before maturity and FD ownership). Run them with `dotnet test`.
+The unit tests now number 33: 14 interest and validation tests, 8 BankService tests (deposit/withdrawal, overdraft rejection, FD opening, early closure, maturity settlement paid once, accrual before maturity and FD ownership) and 11 password policy tests. Run them with `dotnet test`.
 
 Run `python3 scripts/acceptance_test.py --process-interest` against the running demo through the localhost tunnel. It creates two synthetic customers and exercises authentication, authorization, CSRF, balance checks, transaction logs, FD calculations, early closure and admin reports. The script also checks password changes, session revocation, backend rates and transaction pagination. The optional interest flag processes all active demo FDs; do not use real customer data. See [acceptance and demo guide](docs/acceptance-and-demo.md) for SQL checks, persistence and remaining tests. The recorded run passed; repeating it creates more synthetic customers.
 

@@ -50,6 +50,10 @@ class Session:
         check(result['role'] == role, 'Login role')
         check(self.request('/me')['role'] == role, 'Session identity')
 
+def strong_password():
+    # Random part plus one of each required character class (upper, lower, digit, special).
+    return secrets.token_urlsafe(18) + 'Aa1!'
+
 def check(condition, label):
     if not condition:
         raise AssertionError(label)
@@ -77,10 +81,12 @@ def main():
     del password
     stamp = dt.datetime.now(dt.timezone.utc).strftime('%Y%m%d%H%M%S') + '-' + secrets.token_hex(3)
     emails = [f'qa-{stamp}-{i}@example.com' for i in (1,2)]
-    pw = [secrets.token_urlsafe(24) for _ in emails]
+    pw = [strong_password() for _ in emails]
     for i, (email, p) in enumerate(zip(emails, pw), 1):
         result = admin.request('/admin/customers', {'name':f'QA Demo {stamp} {i}', 'email':email,'password':p})
         check(result['role']=='Customer' and result['email']==email, f'Admin creates customer {i}')
+    admin.request('/admin/customers', {'name':'Weak password','email':f'weak-{stamp}@example.com','password':'alllowercase123456'}, expected=400)
+    check(True, 'Admin cannot create a customer with a weak password (400)')
     admin.request('/admin/customers', {'name':'Duplicate','email':emails[0].upper(),'password':pw[0]}, expected=409)
     check(True, 'Duplicate email rejected (409)')
     first, second = Session(args.url), Session(args.url)
@@ -168,9 +174,11 @@ def main():
     check(other['total']==3 and not (ids1|ids2).intersection(t['id'] for t in other['items']), 'Transaction history isolated by customer')
     stale=Session(args.url)
     stale.login(emails[0],pw[0],'Customer')
-    new_pw=secrets.token_urlsafe(24)
+    new_pw=strong_password()
     first.request('/change-password', {'currentPassword':'incorrect','newPassword':new_pw}, expected=400)
     first.request('/change-password', {'currentPassword':pw[0],'newPassword':'short'}, expected=400)
+    first.request('/change-password', {'currentPassword':pw[0],'newPassword':'NoSpecialChars2026'}, expected=400)
+    check(True, 'Weak new passwords rejected (400)')
     first.request('/change-password', {'currentPassword':pw[0],'newPassword':new_pw}, expected=204)
     first.request('/dashboard',expected=401)
     stale.request('/dashboard',expected=401)

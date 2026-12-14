@@ -4,7 +4,6 @@ import MoveMoneyPanel from './MoveMoneyPanel';
 import OpenFdPanel from './OpenFdPanel';
 import FixedDepositTable from './FixedDepositTable';
 import TransactionHistory from './TransactionHistory';
-import ChangePasswordPanel from './ChangePasswordPanel';
 
 type Props = {
   dashboard: Dashboard | null;
@@ -14,12 +13,10 @@ type Props = {
   onRefresh: () => void;
   onAction: (path: string, body: unknown, message: string) => Promise<void>;
   onMovePage: (page: number) => void;
-  onChangePassword: (current: string, next: string, confirm: string) => Promise<boolean>;
 };
 
 export default function CustomerDashboard(props: Props) {
-  const { dashboard, offers, history, busy, onRefresh, onAction, onMovePage, onChangePassword } =
-    props;
+  const { dashboard, offers, history, busy, onRefresh, onAction, onMovePage } = props;
   const activeFds = dashboard?.fixedDeposits.filter((f) => f.status === 'Active') ?? [];
 
   return (
@@ -56,7 +53,6 @@ export default function CustomerDashboard(props: Props) {
 
           <FixedDepositTable deposits={dashboard.fixedDeposits} busy={busy} onAction={onAction} />
           <TransactionHistory history={history} busy={busy} onMovePage={onMovePage} />
-          <ChangePasswordPanel busy={busy} onChangePassword={onChangePassword} />
         </>
       )}
     </>

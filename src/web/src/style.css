@@ -258,3 +258,24 @@ select:focus-visible {
     font-size: 28px;
   }
 }
+.panel.narrow {
+  max-width: 520px;
+}
+.rules {
+  list-style: none;
+  padding: 0;
+  margin: 4px 0 14px;
+  font-size: 13px;
+  color: #57716d;
+}
+.rules li {
+  margin: 3px 0;
+}
+.rules li.met {
+  color: #126a46;
+}
+.field-error {
+  color: #9a3936;
+  font-size: 13px;
+  margin: 0 0 8px;
+}

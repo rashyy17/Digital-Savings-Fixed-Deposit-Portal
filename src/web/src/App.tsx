@@ -8,9 +8,10 @@ import type {
   TransactionPage,
   User,
 } from './types';
-import Header from './components/Header';
+import Header, { type CustomerPage } from './components/Header';
 import LoginForm from './components/LoginForm';
 import CustomerDashboard from './components/customer/CustomerDashboard';
+import ChangePasswordPage from './components/customer/ChangePasswordPage';
 import AdminPanel from './components/admin/AdminPanel';
 
 const PAGE_SIZE = 20;
@@ -22,6 +23,7 @@ export default function App() {
   const [offers, setOffers] = useState<Offer[]>([]);
   const [history, setHistory] = useState<TransactionPage | null>(null);
   const [report, setReport] = useState<AdminReport | null>(null);
+  const [page, setPage] = useState<CustomerPage>('dashboard');
 
   // UI status.
   const [loading, setLoading] = useState(true);
@@ -47,6 +49,7 @@ export default function App() {
 
   function clearSession() {
     setUser(null);
+    setPage('dashboard');
     setDashboard(null);
     setReport(null);
     setHistory(null);
@@ -110,9 +113,18 @@ export default function App() {
       setNotice('Password changed. Sign in with your new password.');
     });
 
-  const movePage = (page: number) =>
+  /** Switches between the customer's dashboard and change-password page. */
+  function navigate(to: CustomerPage) {
+    setError('');
+    setNotice('');
+    setPage(to);
+  }
+
+  const movePage = (pageNumber: number) =>
     run(async () => {
-      setHistory(await api<TransactionPage>(`/transactions?page=${page}&pageSize=${PAGE_SIZE}`));
+      setHistory(
+        await api<TransactionPage>(`/transactions?page=${pageNumber}&pageSize=${PAGE_SIZE}`),
+      );
     });
 
   const addCustomer = (name: string, email: string, password: string) =>
@@ -135,7 +147,7 @@ export default function App() {
 
   return (
     <>
-      <Header user={user} busy={busy} onLogout={logout} />
+      <Header user={user} busy={busy} page={page} onNavigate={navigate} onLogout={logout} />
       <main>
         {error && (
           <p className="error" role="alert">
@@ -150,6 +162,12 @@ export default function App() {
 
         {!user ? (
           <LoginForm busy={busy} onLogin={login} />
+        ) : user.role === 'Customer' && page === 'password' ? (
+          <ChangePasswordPage
+            busy={busy}
+            onChangePassword={changePassword}
+            onBack={() => navigate('dashboard')}
+          />
         ) : user.role === 'Customer' ? (
           <CustomerDashboard
             dashboard={dashboard}
@@ -159,7 +177,6 @@ export default function App() {
             onRefresh={() => run(() => refresh(user))}
             onAction={action}
             onMovePage={movePage}
-            onChangePassword={changePassword}
           />
         ) : (
           <AdminPanel

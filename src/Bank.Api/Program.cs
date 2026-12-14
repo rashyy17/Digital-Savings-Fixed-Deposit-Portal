@@ -232,12 +232,12 @@ var customer = writes.MapGroup("").RequireAuthorization(p => p.RequireRole("Cust
 customer.MapPost("/change-password", async (ChangePasswordRequest req, ClaimsPrincipal u, BankDb db,
     PasswordHasher<Customer> hasher, HttpContext ctx) =>
 {
-    if (string.IsNullOrEmpty(req.CurrentPassword) || req.CurrentPassword.Length > 256
-        || string.IsNullOrWhiteSpace(req.NewPassword) || req.NewPassword.Length < 12 || req.NewPassword.Length > 256
-        || req.NewPassword == req.CurrentPassword)
-    {
-        return Results.BadRequest(new { detail = "Enter your current password and a different new password of 12–256 characters." });
-    }
+    if (string.IsNullOrEmpty(req.CurrentPassword) || req.CurrentPassword.Length > 256)
+        return Results.BadRequest(new { detail = "Enter your current password." });
+    if (!PasswordPolicy.IsValid(req.NewPassword))
+        return Results.BadRequest(new { detail = PasswordPolicy.Requirements });
+    if (req.NewPassword == req.CurrentPassword)
+        return Results.BadRequest(new { detail = "The new password must be different from the current password." });
 
     var customerId = UserId(u);
     var account = await db.Customers.AsNoTracking().SingleAsync(x => x.Id == customerId, ctx.RequestAborted);
@@ -283,11 +283,13 @@ writes.MapPost("/admin/customers", async (CreateCustomerRequest req, BankDb db, 
 
     if (string.IsNullOrWhiteSpace(name) || name.Length > 100
         || string.IsNullOrWhiteSpace(email) || email.Length > 254
-        || !new System.ComponentModel.DataAnnotations.EmailAddressAttribute().IsValid(email)
-        || string.IsNullOrWhiteSpace(req.Password) || req.Password.Length < 12 || req.Password.Length > 256)
+        || !new System.ComponentModel.DataAnnotations.EmailAddressAttribute().IsValid(email))
     {
-        return Results.BadRequest(new { detail = "Enter a name, a valid email and a password of 12–256 characters." });
+        return Results.BadRequest(new { detail = "Enter a name and a valid email." });
     }
+
+    if (!PasswordPolicy.IsValid(req.Password))
+        return Results.BadRequest(new { detail = PasswordPolicy.Requirements });
 
     if (await db.Customers.AnyAsync(c => c.Email == email))
         return Results.Conflict(new { detail = "This email is already registered." });

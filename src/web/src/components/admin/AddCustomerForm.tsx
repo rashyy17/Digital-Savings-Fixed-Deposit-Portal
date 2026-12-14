@@ -1,4 +1,6 @@
 import { useState, type FormEvent } from 'react';
+import { isStrongPassword } from '../../password';
+import PasswordRules from '../PasswordRules';
 
 type Props = {
   busy: boolean;
@@ -57,7 +59,8 @@ export default function AddCustomerForm({ busy, onAddCustomer }: Props) {
             onChange={(e) => setPassword(e.target.value)}
           />
         </label>
-        <button disabled={busy}>Add customer</button>
+        <PasswordRules password={password} />
+        <button disabled={busy || !isStrongPassword(password)}>Add customer</button>
       </form>
       <small>
         Demo onboarding only. Share the initial password securely; no KYC or password reset is

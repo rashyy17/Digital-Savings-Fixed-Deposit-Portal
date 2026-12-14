@@ -1,12 +1,16 @@
 import type { User } from '../types';
 
+export type CustomerPage = 'dashboard' | 'password';
+
 type Props = {
   user: User | null;
   busy: boolean;
+  page: CustomerPage;
+  onNavigate: (page: CustomerPage) => void;
   onLogout: () => void;
 };
 
-export default function Header({ user, busy, onLogout }: Props) {
+export default function Header({ user, busy, page, onNavigate, onLogout }: Props) {
   return (
     <header>
       <div className="brand">
@@ -20,6 +24,16 @@ export default function Header({ user, busy, onLogout }: Props) {
           <span>
             {user.name} · {user.role}
           </span>
+          {user.role === 'Customer' &&
+            (page === 'dashboard' ? (
+              <button className="secondary" disabled={busy} onClick={() => onNavigate('password')}>
+                Change password
+              </button>
+            ) : (
+              <button className="secondary" disabled={busy} onClick={() => onNavigate('dashboard')}>
+                Dashboard
+              </button>
+            ))}
           <button className="secondary" disabled={busy} onClick={onLogout}>
             Sign out
           </button>
