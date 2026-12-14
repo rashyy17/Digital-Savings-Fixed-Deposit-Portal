@@ -2,6 +2,9 @@
 
 A demonstration banking application for managing savings and fixed deposits. Built for a pre-onboarding technical assessment using ASP.NET Core 10, Entity Framework Core 10, React/TypeScript, SQL Server 2022 and xUnit. All balances are simulated; there is no real money movement or payment integration. Use synthetic customer identities for demonstrations and screenshots.
 
+## Demo video
+[Watch the 3-minute demo](https://drive.google.com/file/d/1Xcyq52NDAdffIWvZT-EIktpdupFgJHkj/view?usp=sharing)
+
 ## Features
 
 - Customer authentication, savings balance and recent transaction history.
