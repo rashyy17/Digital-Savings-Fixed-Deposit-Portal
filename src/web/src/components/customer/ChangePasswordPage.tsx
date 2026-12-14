@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { isStrongPassword } from '../../password';
 import PasswordRules from '../PasswordRules';
+import PasswordInput from '../PasswordInput';
 
 type Props = {
   busy: boolean;
@@ -38,8 +39,7 @@ export default function ChangePasswordPage({ busy, onChangePassword, onBack }: P
         <form onSubmit={submit}>
           <label>
             Current password
-            <input
-              type="password"
+            <PasswordInput
               required
               maxLength={256}
               autoComplete="current-password"
@@ -49,8 +49,7 @@ export default function ChangePasswordPage({ busy, onChangePassword, onBack }: P
           </label>
           <label>
             New password
-            <input
-              type="password"
+            <PasswordInput
               required
               minLength={12}
               maxLength={256}
@@ -62,8 +61,7 @@ export default function ChangePasswordPage({ busy, onChangePassword, onBack }: P
           <PasswordRules password={next} />
           <label>
             Confirm new password
-            <input
-              type="password"
+            <PasswordInput
               required
               minLength={12}
               maxLength={256}

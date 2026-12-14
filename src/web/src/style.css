@@ -141,6 +141,28 @@ select {
   background: white;
   color: #142c36;
 }
+/* Password box with a Show/Hide button inside its right edge. */
+.password-field {
+  position: relative;
+  margin-top: 7px;
+}
+.password-field input {
+  margin-top: 0;
+  padding-right: 70px;
+}
+.password-field .toggle {
+  position: absolute;
+  top: 50%;
+  right: 6px;
+  transform: translateY(-50%);
+  width: auto;
+  margin: 0;
+  padding: 5px 10px;
+  font-size: 12px;
+  background: white;
+  color: #125e55;
+  border-color: #c9d9d6;
+}
 button {
   font: inherit;
   font-weight: 650;

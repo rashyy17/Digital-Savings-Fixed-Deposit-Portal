@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { isStrongPassword } from '../../password';
 import PasswordRules from '../PasswordRules';
+import PasswordInput from '../PasswordInput';
 
 type Props = {
   busy: boolean;
@@ -49,8 +50,7 @@ export default function AddCustomerForm({ busy, onAddCustomer }: Props) {
         </label>
         <label>
           Initial password
-          <input
-            type="password"
+          <PasswordInput
             required
             minLength={12}
             maxLength={256}

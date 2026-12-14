@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from 'react';
+import PasswordInput from './PasswordInput';
 
 type Props = {
   busy: boolean;
@@ -33,8 +34,7 @@ export default function LoginForm({ busy, onLogin, onShowRegister }: Props) {
         </label>
         <label>
           Password
-          <input
-            type="password"
+          <PasswordInput
             required
             autoComplete="current-password"
             value={password}
