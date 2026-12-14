@@ -164,6 +164,17 @@ button:disabled {
   margin-top: 15px;
   width: 100%;
 }
+/* A button that looks like a text link, used to switch between sign-in and sign-up. */
+.login button.link {
+  width: auto;
+  margin: 0;
+  padding: 0;
+  border: none;
+  background: none;
+  color: #125e55;
+  font-size: inherit;
+  text-decoration: underline;
+}
 .panel small {
   display: block;
   margin-top: 12px;

@@ -5,6 +5,9 @@ A demonstration banking application for managing savings and fixed deposits. Bui
 ## Demo video
 [Watch the 3-minute demo](https://drive.google.com/file/d/1Xcyq52NDAdffIWvZT-EIktpdupFgJHkj/view?usp=sharing)
 
+## Live demo
+http://3.7.52.34 (hosted on AWS EC2, Mumbai). Login details are available on request.
+
 ## Features
 
 - Customer authentication, savings balance and recent transaction history.
@@ -12,7 +15,8 @@ A demonstration banking application for managing savings and fixed deposits. Bui
 - Fixed deposits with server-controlled interest rates, maturity dates and early closure.
 - Full customer transaction history, paginated on the server.
 - Customer password change on its own page, with current-password verification, a password policy (12–256 characters with uppercase, lowercase, number and special character) and revocation of older authentication cookies.
-- Administrator-only customer onboarding, customer and FD listings, and deposit totals.
+- Public sign-up: anyone can create their own customer account (never an admin) with a zero opening balance.
+- Administrator customer onboarding, customer and FD listings, and deposit totals.
 - Automatic interest processing on startup and hourly by default, with the manual administrator trigger retained.
 - SQL reporting queries and automated unit tests.
 
@@ -85,7 +89,7 @@ curl -i http://127.0.0.1:8080/api/health
 
 Use `sudo` before Docker commands if your account requires it. The first startup creates the schema and seed accounts. Changing environment passwords afterwards does not rotate existing database user passwords. Never commit `.env` or private keys. Do not use `docker compose down -v` unless intentionally deleting all demo data.
 
-Login with `admin@example.com` or `customer@example.com` and the respective password configured at startup. The admin can create new customers with independent credentials and zero opening balance.
+Login with `admin@example.com` or `customer@example.com` and the respective password configured at startup. New users can click **Create an account** on the sign-in page to register themselves as customers, and the admin can also create customers. Every new customer starts with a zero balance.
 
 SQL Server Linux containers require a supported x86-64 Linux host; the AWS deployment avoids Apple Silicon emulation. For API-only development against an authorised reachable SQL Server, set `ConnectionStrings__Bank`, `Demo__CustomerPassword`, and `Demo__AdminPassword`, then run `dotnet run --project src/Bank.Api --urls http://localhost:5080` and `npm run dev` inside `src/web`.
 
@@ -108,6 +112,7 @@ Keep the tunnel open and visit `http://localhost:8080`. This is a private cloud 
 |---|---|---|
 | GET | `/api/health`, `/api/csrf` | Anonymous |
 | POST | `/api/login` | Anonymous, rate-limited |
+| POST | `/api/register` | Anonymous, rate-limited; always creates a Customer |
 | GET | `/api/me` | Signed in |
 | POST | `/api/logout` | Signed in |
 | GET | `/api/dashboard`, `/api/fd-options`, `/api/transactions?page=1&pageSize=20` | Customer |
@@ -129,7 +134,7 @@ Recorded verification (7 December 2026 UTC; application revision `1c6b0b1`): 14/
 
 The unit tests now number 33: 14 interest and validation tests, 8 BankService tests (deposit/withdrawal, overdraft rejection, FD opening, early closure, maturity settlement paid once, accrual before maturity and FD ownership) and 11 password policy tests. Run them with `dotnet test`.
 
-Run `python3 scripts/acceptance_test.py --process-interest` against the running demo through the localhost tunnel. It creates two synthetic customers and exercises authentication, authorization, CSRF, balance checks, transaction logs, FD calculations, early closure and admin reports. The script also checks password changes, session revocation, backend rates and transaction pagination. The optional interest flag processes all active demo FDs; do not use real customer data. See [acceptance and demo guide](docs/acceptance-and-demo.md) for SQL checks, persistence and remaining tests. The recorded run passed; repeating it creates more synthetic customers.
+Run `python3 scripts/acceptance_test.py --process-interest` against the running demo through the localhost tunnel. It creates three synthetic customers (one through self-registration) and exercises authentication, authorization, CSRF, balance checks, transaction logs, FD calculations, early closure and admin reports. The script also checks password changes, session revocation, backend rates and transaction pagination. The optional interest flag processes all active demo FDs; do not use real customer data. See [acceptance and demo guide](docs/acceptance-and-demo.md) for SQL checks, persistence and remaining tests. The recorded run passed; repeating it creates more synthetic customers.
 
 ## Limitations
 

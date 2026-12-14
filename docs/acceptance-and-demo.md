@@ -29,7 +29,7 @@ With the EC2 instance running, establish your usual SSH tunnel to the current pu
 python3 scripts/acceptance_test.py --process-interest
 ```
 
-The script asks for YES and prompts privately for the existing administrator password. It creates two QA customers with random passwords and synthetic transactions. It does not retain these passwords, reset the database, or change your existing users. The global interest trigger may update or settle any existing active demo FD. Do not run it against actual customer data. Avoid concurrent browser transactions while testing.
+The script asks for YES and prompts privately for the existing administrator password. It creates three QA customers (two by the admin, one through self-registration) with random passwords and synthetic transactions. It does not retain these passwords, reset the database, or change your existing users. The global interest trigger may update or settle any existing active demo FD. Do not run it against actual customer data. Avoid concurrent browser transactions while testing. Sign-up is limited to 5 accounts per 10 minutes per IP, and each run registers 3, so wait 10 minutes between runs or the second run stops with HTTP 429.
 
 The enhanced test creates 16 additional INR 1 deposits. Its two QA customers therefore add 43,016 INR savings plus 30,000 INR active FD principal = 73,016 INR total, assuming the extra early-closed FD earns zero on the same UTC day. Other customers are included in the global report. The script prints failures and exits nonzero if an assertion fails. Run it once to avoid accumulating unnecessary accounts; a failed run can leave partial synthetic data.
 
@@ -56,7 +56,7 @@ Log in again if needed and compare records. To verify DB persistence across a da
 
 ## Seven-minute demo
 1. 0:00–0:45 — explain the business scope and synthetic funds; show GitHub README and architecture.
-2. 0:45–2:00 — log in as an existing customer, deposit 20,000, withdraw 1,000, show invalid withdrawal rejection. Account for any pre-existing balance.
+2. 0:45–2:00 — click Create an account and register a new customer (or log in as an existing one), deposit 20,000, withdraw 1,000, show invalid withdrawal rejection. Account for any pre-existing balance.
 3. 2:00–3:15 — open 10,000 FD for 12 months; show the 6% server rate, UTC maturity date, projected payout, savings reduction and transaction log.
 4. 3:15–4:00 — show second customer login in an independent browser session; demonstrate that the accounts differ.
 5. 4:00–5:00 — admin: customer report, active FDs, total deposits, add customer and process interest twice. Use synthetic data only.

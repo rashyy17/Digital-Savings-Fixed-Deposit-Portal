@@ -10,6 +10,7 @@ import type {
 } from './types';
 import Header, { type CustomerPage } from './components/Header';
 import LoginForm from './components/LoginForm';
+import RegisterForm from './components/RegisterForm';
 import CustomerDashboard from './components/customer/CustomerDashboard';
 import ChangePasswordPage from './components/customer/ChangePasswordPage';
 import AdminPanel from './components/admin/AdminPanel';
@@ -24,6 +25,7 @@ export default function App() {
   const [history, setHistory] = useState<TransactionPage | null>(null);
   const [report, setReport] = useState<AdminReport | null>(null);
   const [page, setPage] = useState<CustomerPage>('dashboard');
+  const [showRegister, setShowRegister] = useState(false);
 
   // UI status.
   const [loading, setLoading] = useState(true);
@@ -99,6 +101,23 @@ export default function App() {
       await refresh(u);
     });
 
+  const register = (name: string, email: string, password: string, confirmPassword: string) =>
+    run(async () => {
+      if (password !== confirmPassword) throw new Error('Passwords do not match.');
+      const u = await api<User>('/register', { name, email, password });
+      setUser(u);
+      setShowRegister(false);
+      await refresh(u);
+      setNotice('Account created. Welcome!');
+    });
+
+  /** Switches between the sign-in and create-account forms. */
+  function showAuthForm(register: boolean) {
+    setError('');
+    setNotice('');
+    setShowRegister(register);
+  }
+
   const logout = () =>
     run(async () => {
       await api('/logout', {});
@@ -160,8 +179,10 @@ export default function App() {
           </p>
         )}
 
-        {!user ? (
-          <LoginForm busy={busy} onLogin={login} />
+        {!user && showRegister ? (
+          <RegisterForm busy={busy} onRegister={register} onShowLogin={() => showAuthForm(false)} />
+        ) : !user ? (
+          <LoginForm busy={busy} onLogin={login} onShowRegister={() => showAuthForm(true)} />
         ) : user.role === 'Customer' && page === 'password' ? (
           <ChangePasswordPage
             busy={busy}

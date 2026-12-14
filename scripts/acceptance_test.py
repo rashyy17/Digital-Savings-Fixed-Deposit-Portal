@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Run against an isolated demo portal through localhost (SSH tunnel or EC2).
-Creates two synthetic customer accounts each run. Never use on real banking data.
+Creates three synthetic customer accounts each run (two by the admin, one self-registered). Never use on real banking data.
 Standard library only. No passwords written to disk or displayed.
 """
 import argparse
@@ -66,7 +66,7 @@ def main():
     args = parser.parse_args()
     if args.url.rstrip('/') not in ('http://localhost:8080','http://127.0.0.1:8080'):
         parser.error('Use the local SSH tunnel or run on EC2 at localhost:8080.')
-    print('Creates two synthetic customers and demo transactions; records remain in the database.')
+    print('Creates three synthetic customers and demo transactions; records remain in the database.')
     print('Run only on your demonstration database. No real funds.')
     if args.process_interest:
         print('Interest processing may also settle pre-existing mature demo FDs.')
@@ -102,6 +102,21 @@ def main():
     admin.request('/change-password', {}, expected=403)
     offers=first.request('/fd-options')
     check({o['tenureMonths']:D(o['annualRate']) for o in offers}=={3:D(4),6:D(5),12:D(6),24:D('6.5')}, 'Backend FD offers')
+    # Public self-registration: always a Customer, signed in straight away.
+    newcomer = Session(args.url)
+    reg_email = f'qa-{stamp}-self@example.com'
+    reg_pw = strong_password()
+    result = newcomer.request('/register', {'name':f'QA Self {stamp}','email':reg_email,'password':reg_pw,'role':'Admin'})
+    check(result['role']=='Customer', 'Self-registration creates a Customer, even if Admin is requested')
+    check(newcomer.request('/me')['role']=='Customer', 'New customer is signed in after registering')
+    check(D(newcomer.request('/dashboard')['balance'])==0, 'New customer starts at zero')
+    newcomer.request('/admin/report', expected=403)
+    check(True, 'Self-registered customer cannot open the admin report (403)')
+    Session(args.url).request('/register', {'name':'Weak','email':f'weak-self-{stamp}@example.com','password':'alllowercase123456'}, expected=400)
+    check(True, 'Self-registration rejects a weak password (400)')
+    Session(args.url).request('/register', {'name':'Duplicate','email':reg_email.upper(),'password':reg_pw}, expected=409)
+    check(True, 'Self-registration rejects a duplicate email (409)')
+    Session(args.url).login(reg_email, reg_pw, 'Customer')
     first.request('/transactions?page=0', expected=400)
     first.request('/transactions?pageSize=101', expected=400)
     check(True, 'Invalid pagination rejected')

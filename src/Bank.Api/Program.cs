@@ -94,6 +94,11 @@ builder.Services.AddRateLimiter(o =>
     o.AddPolicy("login", c => RateLimitPartition.GetFixedWindowLimiter(
         c.Connection.RemoteIpAddress?.ToString() ?? "unknown",
         _ => new FixedWindowRateLimiterOptions { PermitLimit = 10, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 }));
+
+    // 5 new accounts per 10 minutes per IP address, so the public sign-up form cannot be used to flood the database.
+    o.AddPolicy("register", c => RateLimitPartition.GetFixedWindowLimiter(
+        c.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+        _ => new FixedWindowRateLimiterOptions { PermitLimit = 5, Window = TimeSpan.FromMinutes(10), QueueLimit = 0 }));
 });
 
 var app = builder.Build();
@@ -191,19 +196,20 @@ writes.MapPost("/login", async (LoginRequest req, BankDb db, PasswordHasher<Cust
     if (u is null || hasher.VerifyHashedPassword(u, u.PasswordHash, req.Password) == PasswordVerificationResult.Failed)
         return Results.Unauthorized();
 
-    var identity = new ClaimsIdentity(
-        new[]
-        {
-            new Claim(ClaimTypes.NameIdentifier, u.Id.ToString()),
-            new Claim(ClaimTypes.Name, u.Name),
-            new Claim(ClaimTypes.Role, u.Role),
-            new Claim("credential-version", CredentialVersion(u.PasswordHash)),
-        },
-        CookieAuthenticationDefaults.AuthenticationScheme);
-
-    await ctx.SignInAsync(CookieAuthenticationDefaults.AuthenticationScheme, new ClaimsPrincipal(identity));
+    await SignIn(ctx, u);
     return Results.Ok(new { u.Name, u.Role });
 }).RequireRateLimiting("login");
+
+// Public self-registration. Always creates a Customer (never an Admin), then signs the new customer in.
+writes.MapPost("/register", async (CreateCustomerRequest req, BankDb db, PasswordHasher<Customer> hasher, HttpContext ctx) =>
+{
+    var (customer, error) = await CreateCustomer(req, db, hasher);
+    if (customer is null)
+        return error!;
+
+    await SignIn(ctx, customer);
+    return Results.Ok(new { customer.Name, customer.Role });
+}).RequireRateLimiting("register");
 
 api.MapGet("/me", (ClaimsPrincipal user) =>
     Results.Ok(new { name = user.Identity!.Name, role = user.FindFirstValue(ClaimTypes.Role) }))
@@ -275,45 +281,12 @@ customer.MapPost("/fds/{id:int}/close", (int id, ClaimsPrincipal u, BankService 
 api.MapGet("/admin/report", (BankService s) => s.AdminReport())
     .RequireAuthorization(p => p.RequireRole("Admin"));
 
-// Demo onboarding is admin-only; a caller cannot choose an elevated role.
+// The admin can also add customers. Neither this nor /register lets the caller choose a role.
 writes.MapPost("/admin/customers", async (CreateCustomerRequest req, BankDb db, PasswordHasher<Customer> hasher) =>
 {
-    var name = req.Name?.Trim();
-    var email = req.Email?.Trim().ToLowerInvariant();
-
-    if (string.IsNullOrWhiteSpace(name) || name.Length > 100
-        || string.IsNullOrWhiteSpace(email) || email.Length > 254
-        || !new System.ComponentModel.DataAnnotations.EmailAddressAttribute().IsValid(email))
-    {
-        return Results.BadRequest(new { detail = "Enter a name and a valid email." });
-    }
-
-    if (!PasswordPolicy.IsValid(req.Password))
-        return Results.BadRequest(new { detail = PasswordPolicy.Requirements });
-
-    if (await db.Customers.AnyAsync(c => c.Email == email))
-        return Results.Conflict(new { detail = "This email is already registered." });
-
-    var customer = new Customer
-    {
-        Name = name,
-        Email = email,
-        Role = "Customer",
-        Account = new SavingsAccount { Balance = 0m },
-    };
-    customer.PasswordHash = hasher.HashPassword(customer, req.Password);
-    db.Customers.Add(customer);
-
-    try
-    {
-        await db.SaveChangesAsync();
-    }
-    catch (DbUpdateException e) when (e.InnerException is Microsoft.Data.SqlClient.SqlException sql
-                                      && sql.Number is 2601 or 2627)
-    {
-        // Unique index on Email caught a duplicate created at the same moment.
-        return Results.Conflict(new { detail = "This email is already registered." });
-    }
+    var (customer, error) = await CreateCustomer(req, db, hasher);
+    if (customer is null)
+        return error!;
 
     return Results.Ok(new { customer.Id, customer.Name, customer.Email, customer.Role });
 }).RequireAuthorization(p => p.RequireRole("Admin"));
@@ -334,6 +307,67 @@ app.Run();
 string CredentialVersion(string hash) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(hash)));
 
 int UserId(ClaimsPrincipal user) => int.Parse(user.FindFirstValue(ClaimTypes.NameIdentifier)!);
+
+// Issues the session cookie for a customer or admin.
+Task SignIn(HttpContext ctx, Customer u)
+{
+    var identity = new ClaimsIdentity(
+        new[]
+        {
+            new Claim(ClaimTypes.NameIdentifier, u.Id.ToString()),
+            new Claim(ClaimTypes.Name, u.Name),
+            new Claim(ClaimTypes.Role, u.Role),
+            new Claim("credential-version", CredentialVersion(u.PasswordHash)),
+        },
+        CookieAuthenticationDefaults.AuthenticationScheme);
+
+    return ctx.SignInAsync(CookieAuthenticationDefaults.AuthenticationScheme, new ClaimsPrincipal(identity));
+}
+
+// Validates the request and creates a Customer with an empty savings account.
+// Used by both /register and /admin/customers. Returns the new customer, or an error response.
+async Task<(Customer? Customer, IResult? Error)> CreateCustomer(
+    CreateCustomerRequest req, BankDb db, PasswordHasher<Customer> hasher)
+{
+    var name = req.Name?.Trim();
+    var email = req.Email?.Trim().ToLowerInvariant();
+
+    if (string.IsNullOrWhiteSpace(name) || name.Length > 100
+        || string.IsNullOrWhiteSpace(email) || email.Length > 254
+        || !new System.ComponentModel.DataAnnotations.EmailAddressAttribute().IsValid(email))
+    {
+        return (null, Results.BadRequest(new { detail = "Enter a name and a valid email." }));
+    }
+
+    if (!PasswordPolicy.IsValid(req.Password))
+        return (null, Results.BadRequest(new { detail = PasswordPolicy.Requirements }));
+
+    if (await db.Customers.AnyAsync(c => c.Email == email))
+        return (null, Results.Conflict(new { detail = "This email is already registered." }));
+
+    var customer = new Customer
+    {
+        Name = name,
+        Email = email,
+        Role = "Customer",
+        Account = new SavingsAccount { Balance = 0m },
+    };
+    customer.PasswordHash = hasher.HashPassword(customer, req.Password);
+    db.Customers.Add(customer);
+
+    try
+    {
+        await db.SaveChangesAsync();
+    }
+    catch (DbUpdateException e) when (e.InnerException is Microsoft.Data.SqlClient.SqlException sql
+                                      && sql.Number is 2601 or 2627)
+    {
+        // Unique index on Email caught a duplicate created at the same moment.
+        return (null, Results.Conflict(new { detail = "This email is already registered." }));
+    }
+
+    return (customer, null);
+}
 
 record LoginRequest(string Email, string Password);
 record AmountRequest(decimal Amount);

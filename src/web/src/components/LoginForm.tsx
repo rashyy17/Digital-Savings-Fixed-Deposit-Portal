@@ -3,9 +3,10 @@ import { useState, type FormEvent } from 'react';
 type Props = {
   busy: boolean;
   onLogin: (email: string, password: string) => Promise<boolean>;
+  onShowRegister: () => void;
 };
 
-export default function LoginForm({ busy, onLogin }: Props) {
+export default function LoginForm({ busy, onLogin, onShowRegister }: Props) {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
 
@@ -42,7 +43,12 @@ export default function LoginForm({ busy, onLogin }: Props) {
         </label>
         <button disabled={busy}>Sign in</button>
       </form>
-      <small>Use the customer or administrator credentials supplied by the demo operator.</small>
+      <small>
+        New here?{' '}
+        <button type="button" className="link" onClick={onShowRegister}>
+          Create an account
+        </button>
+      </small>
     </section>
   );
 }
