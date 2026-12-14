@@ -23,7 +23,7 @@ Acceptance coverage includes authentication, role restrictions, customer isolati
 The restart check does not establish backup/restore or container replacement recovery. Maturity settlement was verified separately in an isolated database (see the table). Concurrent financial requests have not been verified with a dedicated integration stress test. These are distinct from the calculation unit tests.
 
 ## Run automated acceptance checks
-With the EC2 instance running, establish your usual SSH tunnel to the current public IPv4 address. On the Mac, from the repo root:
+The script only targets `localhost:8080`, so it does not use the public address. With the EC2 instance running, open the SSH tunnel to 3.7.52.34 (see the README), then on the Mac, from the repo root:
 
 ```bash
 python3 scripts/acceptance_test.py --process-interest
@@ -61,16 +61,16 @@ Log in again if needed and compare records. To verify DB persistence across a da
 4. 3:15–4:00 — show second customer login in an independent browser session; demonstrate that the accounts differ.
 5. 4:00–5:00 — admin: customer report, active FDs, total deposits, add customer and process interest twice. Use synthetic data only.
 6. 5:00–6:00 — show SQL reports and reconciliation; show the latest unit test count and acceptance output if run.
-7. 6:00–7:00 — show EC2 Mumbai, docker compose ps and health endpoint; explain encrypted SSH tunnel, private database and production limitations.
+7. 6:00–7:00 — show EC2 Mumbai, docker compose ps and health endpoint; open http://3.7.52.34 to show the public site; explain the security group (HTTP open, SSH restricted), private database, plain HTTP and production limitations.
 
-Do not claim a public live URL. Do not expose passwords, SSH keys, password hashes or AWS account details during recording. A same-day closure earns zero and does not demonstrate a non-zero premature penalty. The unit tests demonstrate that calculation. Non-zero interest accrual has been verified against SQL. Maturity settlement was verified in an isolated database; concurrent transaction integration stress testing remains unverified. Do not edit the live database to simulate these scenarios.
+The live URL is http://3.7.52.34 while the instance is running. Do not expose passwords, SSH keys, password hashes or AWS account details during recording. A same-day closure earns zero and does not demonstrate a non-zero premature penalty. The unit tests demonstrate that calculation. Non-zero interest accrual has been verified against SQL. Maturity settlement was verified in an isolated database; concurrent transaction integration stress testing remains unverified. Do not edit the live database to simulate these scenarios.
 
 ## Submission checklist
 - Verify remote main matches local HEAD and the repository opens publicly if company rules permit.
 - Inspect Git history and GitHub security/secret scanning; rotate any secret ever exposed.
 - Run acceptance tests and read-only SQL checks, record actual results.
 - Verify persistence and capture non-sensitive screenshots.
-- Submit GitHub link, architecture note, test evidence and demo as requested.
+- Submit GitHub link, live URL, architecture note, test evidence and demo as requested.
 
 ## Enhancement verification
 

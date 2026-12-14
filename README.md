@@ -6,7 +6,7 @@ A demonstration banking application for managing savings and fixed deposits. Bui
 [Watch the 3-minute demo](https://drive.google.com/file/d/1Xcyq52NDAdffIWvZT-EIktpdupFgJHkj/view?usp=sharing)
 
 ## Live demo
-http://3.7.52.34 (hosted on AWS EC2, Mumbai). Login details are available on request.
+http://3.7.52.34 (hosted on AWS EC2, Mumbai). Click **Create an account** on the sign-in page to register your own customer account and try it out. The site uses plain HTTP, so use a made-up name, email and password, not ones you use elsewhere.
 
 ## Features
 
@@ -16,6 +16,7 @@ http://3.7.52.34 (hosted on AWS EC2, Mumbai). Login details are available on req
 - Full customer transaction history, paginated on the server.
 - Customer password change on its own page, with current-password verification, a password policy (12–256 characters with uppercase, lowercase, number and special character) and revocation of older authentication cookies.
 - Public sign-up: anyone can create their own customer account (never an admin) with a zero opening balance.
+- Show/hide button on every password field, so users can check what they typed.
 - Administrator customer onboarding, customer and FD listings, and deposit totals.
 - Automatic interest processing on startup and hourly by default, with the manual administrator trigger retained.
 - SQL reporting queries and automated unit tests.
@@ -24,7 +25,7 @@ http://3.7.52.34 (hosted on AWS EC2, Mumbai). Login details are available on req
 
 ```mermaid
 flowchart TD
-    B[Browser] -->|SSH tunnel for private AWS demo| A[ASP.NET Core API + React static UI]
+    B[Browser] -->|HTTP port 80 on the Elastic IP| A[ASP.NET Core API + React static UI]
     A --> S[BankService and interest rules]
     S --> E[Entity Framework Core]
     E --> D[(SQL Server 2022)]
@@ -44,7 +45,7 @@ See [architecture decisions](docs/architecture.md) for alternatives, security an
 | `src/Bank.Api/Domain/Models.cs` | Entities and the `Interest` rate and calculation rules |
 | `src/Bank.Api/Data/BankDb.cs` | EF Core model, constraints, indexes and demo seeding |
 | `src/web/src/App.tsx` | Session state and API actions |
-| `src/web/src/components/` | `LoginForm`, `customer/` dashboard panels and change-password page, `admin/` panel |
+| `src/web/src/components/` | `LoginForm`, `RegisterForm` (sign-up), `PasswordInput` (password box with Show/Hide), `customer/` dashboard panels and change-password page, `admin/` panel |
 | `src/web/src/api.ts`, `types.ts`, `format.ts` | API helper with CSRF, response types, currency formatting |
 | `src/Bank.Api/Domain/PasswordPolicy.cs` | Rules for new passwords |
 | `tests/Bank.Tests/` | `InterestTests` (calculations), `BankServiceTests` (service behaviour), `PasswordPolicyTests` |
@@ -95,16 +96,31 @@ SQL Server Linux containers require a supported x86-64 Linux host; the AWS deplo
 
 ## AWS deployment and access
 
-Demonstrated on AWS EC2 in Mumbai (ap-south-1), Ubuntu 24.04 LTS, x86-64 m7i-flex.large (2 vCPUs, 8 GiB RAM). The reason for Mumbai is proximity to the assumed Indian users; this does not establish regulatory compliance. The app and SQL Server run in two Docker containers on one EC2 host, with a persistent SQL volume. Install Docker Engine and Compose from the official Ubuntu repository. Restrict SSH (22) to the operator's IP. No inbound HTTP, HTTPS or SQL ports are required for this private demonstration.
+Deployed on AWS EC2 in Mumbai (ap-south-1), Ubuntu 24.04 LTS, x86-64 m7i-flex.large (2 vCPUs, 8 GiB RAM). The reason for Mumbai is proximity to the assumed Indian users; this does not establish regulatory compliance. The app and SQL Server run in two Docker containers on one EC2 host, with a persistent SQL volume. Install Docker Engine and Compose from the official Ubuntu repository.
 
-From the operator's Mac, use the current EC2 public IP and your own private key:
+The app is public at **http://3.7.52.34**:
+
+- An **Elastic IP** keeps the address the same when the instance is stopped and started.
+- `compose.yaml` publishes the app's port 8080 on the host's port 80 (`'80:8080'`), and also on `127.0.0.1:8080` for local checks on the server.
+- The **security group** allows HTTP (80) from anywhere and SSH (22) from the operator's IP only. Ports 8080 and 1433 are not opened, so SQL Server is reachable only by the app container.
+
+To update the server, copy the latest commit from the Mac and rebuild:
+
+```bash
+git archive --format=tar.gz -o /tmp/portal.tar.gz HEAD
+scp -i /path/to/key.pem /tmp/portal.tar.gz ubuntu@3.7.52.34:~
+```
+
+Then on the server: `cd ~/savings-fd-portal`, `tar -xzf ~/portal.tar.gz` and `sudo docker compose up -d --build`. The `.env` file and the database volume are kept.
+
+**Optional SSH tunnel.** The tunnel is no longer needed to use the app. It is still useful for running `scripts/acceptance_test.py`, which only targets `localhost:8080`:
 
 ```bash
 ssh -o IdentitiesOnly=yes -o ServerAliveInterval=60 -N \
-  -i /path/to/key.pem -L 8080:127.0.0.1:8080 ubuntu@EC2_PUBLIC_IP
+  -i /path/to/key.pem -L 8080:127.0.0.1:8080 ubuntu@3.7.52.34
 ```
 
-Keep the tunnel open and visit `http://localhost:8080`. This is a private cloud deployment, not a public application URL. If independent reviewer access is required, implement secure HTTPS and appropriate access control before exposing the app. Do not publish port 8080 or 1433. Use only synthetic data. Stop EC2 when not needed; the public IP may change and storage may still consume credits. SQL Server Developer Edition is for development/testing only.
+The public site uses plain HTTP with no TLS, so passwords and session cookies are not encrypted in transit. This is acceptable only for a short-lived demo with synthetic data. A real deployment would add HTTPS (for example a reverse proxy with a certificate), secure-only cookies and a domain name. Stop EC2 when the evaluation is over; an Elastic IP attached to a stopped instance and the EBS storage still cost a little. SQL Server Developer Edition is for development/testing only.
 
 ## API summary
 
@@ -134,16 +150,16 @@ Recorded verification (7 December 2026 UTC; application revision `1c6b0b1`): 14/
 
 The unit tests now number 33: 14 interest and validation tests, 8 BankService tests (deposit/withdrawal, overdraft rejection, FD opening, early closure, maturity settlement paid once, accrual before maturity and FD ownership) and 11 password policy tests. Run them with `dotnet test`.
 
-Run `python3 scripts/acceptance_test.py --process-interest` against the running demo through the localhost tunnel. It creates three synthetic customers (one through self-registration) and exercises authentication, authorization, CSRF, balance checks, transaction logs, FD calculations, early closure and admin reports. The script also checks password changes, session revocation, backend rates and transaction pagination. The optional interest flag processes all active demo FDs; do not use real customer data. See [acceptance and demo guide](docs/acceptance-and-demo.md) for SQL checks, persistence and remaining tests. The recorded run passed; repeating it creates more synthetic customers.
+Run `python3 scripts/acceptance_test.py --process-interest` against the running demo through the SSH tunnel (or on the server itself). It creates three synthetic customers (one through self-registration) and exercises authentication, authorization, CSRF, balance checks, transaction logs, FD calculations, early closure and admin reports. The script also checks password changes, session revocation, backend rates and transaction pagination. The optional interest flag processes all active demo FDs; do not use real customer data. See [acceptance and demo guide](docs/acceptance-and-demo.md) for SQL checks, persistence and remaining tests. The recorded run passed; repeating it creates more synthetic customers.
 
 ## Limitations
 
-This is not production banking software. It lacks KYC, MFA, forgot-password and mandatory initial password rotation flows, a durable ledger with request idempotency keys, backup/restore testing, EF migrations, managed secrets and least-privilege database access. Automatic interest processing is in-process, not a durable external job. The demo uses a single server and a privileged SQL login; a public production service would require TLS, hardened cookie configuration, monitoring, high availability, disaster recovery and regulatory review. Session cookies may become invalid after the app container is recreated. Unit tests use EF Core's in-memory provider, so they do not replace SQL-backed concurrency tests.
+This is not production banking software. It lacks KYC, MFA, forgot-password and mandatory initial password rotation flows, a durable ledger with request idempotency keys, backup/restore testing, EF migrations, managed secrets and least-privilege database access. Automatic interest processing is in-process, not a durable external job. The demo uses a single server, a privileged SQL login and plain HTTP; a public production service would require TLS, hardened cookie configuration, monitoring, high availability, disaster recovery and regulatory review. Session cookies may become invalid after the app container is recreated. Unit tests use EF Core's in-memory provider, so they do not replace SQL-backed concurrency tests.
 
 ## Interest processing and presentation
 
 The worker runs once on startup and every 3600 seconds by default, only while the app is running. The same scoped service is called by the manual admin endpoint; a singleton semaphore serialises both triggers within one process. SQL rowversion remains the database-level protection against concurrent financial updates. Interest is recalculated from elapsed UTC days, so a restart catches up; there is no extra interest for running more often. Optional `.env` settings: `INTEREST_ENABLED=false` disables automatic runs; `INTEREST_INTERVAL_SECONDS=10` permits a short demo interval (restore 3600 afterwards). Recreate the app with `docker compose up -d` after changing these settings. Do not delete the database volume.
 
-To present from an Apple Silicon Mac, start EC2, check its current public IPv4 and SSH security group, establish the SSH tunnel and open localhost:8080. An offline demo is not guaranteed because SQL Server does not officially support ARM emulation. Record a backup demo if required.
+To present, start EC2 and open http://3.7.52.34 (the Elastic IP does not change). An offline demo is not guaranteed because SQL Server does not officially support ARM emulation. Record a backup demo if required.
 
 Password changes update the stored hash; the original seed password in `.env` is not rewritten and no longer authenticates that customer. Cookie validation compares a credential-version digest to the current database hash on authenticated requests; the extra lookup is a deliberate simplicity/security trade-off for this small demo. Already executing requests may finish.
