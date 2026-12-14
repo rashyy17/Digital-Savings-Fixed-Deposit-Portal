@@ -27,6 +27,20 @@ The API is a small layered monolith. A single relational database and EF Core Sa
 
 See [architecture decisions](docs/architecture.md) for alternatives, security and limitations.
 
+### Code layout
+
+| Path | Contents |
+|---|---|
+| `src/Bank.Api/Program.cs` | Service registration, authentication, middleware and API endpoints |
+| `src/Bank.Api/Services/BankService.cs` | Banking rules: deposits, withdrawals, FDs, interest processing, admin report |
+| `src/Bank.Api/Services/InterestWorker.cs` | Hourly background job and the shared interest-processing gate |
+| `src/Bank.Api/Domain/Models.cs` | Entities and the `Interest` rate and calculation rules |
+| `src/Bank.Api/Data/BankDb.cs` | EF Core model, constraints, indexes and demo seeding |
+| `src/web/src/App.tsx` | Session state and API actions |
+| `src/web/src/components/` | `LoginForm`, `customer/` dashboard panels, `admin/` panel |
+| `src/web/src/api.ts`, `types.ts`, `format.ts` | API helper with CSRF, response types, currency formatting |
+| `tests/Bank.Tests/` | `InterestTests` (calculations) and `BankServiceTests` (service behaviour) |
+
 ## Business rules (illustrative)
 
 | Tenure | Annual rate |
@@ -109,11 +123,13 @@ All POST requests require an antiforgery token obtained via `/api/csrf`. Authent
 
 Recorded verification (7 December 2026 UTC; application revision `1c6b0b1`): 14/14 xUnit tests passed, the React production build succeeded, and the updated Docker deployment on AWS EC2 Mumbai returned HTTP 200 from `/api/health`. All checks executed by the acceptance script passed, including password change and older-session rejection, customer isolation, CSRF, FD calculations, pagination, and same-day interest reprocessing. The worker completed an automatic startup run. All three SQL reports executed; balance and FD reconciliation queries returned zero discrepancies. Independent SQL calculations matched non-zero stored interest. Both containers were restarted, and customer balances and aggregate deposits were unchanged. See the acceptance guide for the recorded scope and remaining verification limits.
 
+The unit tests now number 22: 14 interest and validation tests plus 8 BankService tests (deposit/withdrawal, overdraft rejection, FD opening, early closure, maturity settlement paid once, accrual before maturity and FD ownership). Run them with `dotnet test`.
+
 Run `python3 scripts/acceptance_test.py --process-interest` against the running demo through the localhost tunnel. It creates two synthetic customers and exercises authentication, authorization, CSRF, balance checks, transaction logs, FD calculations, early closure and admin reports. The script also checks password changes, session revocation, backend rates and transaction pagination. The optional interest flag processes all active demo FDs; do not use real customer data. See [acceptance and demo guide](docs/acceptance-and-demo.md) for SQL checks, persistence and remaining tests. The recorded run passed; repeating it creates more synthetic customers.
 
 ## Limitations
 
-This is not production banking software. It lacks KYC, MFA, forgot-password and mandatory initial password rotation flows, a durable ledger with request idempotency keys, backup/restore testing, EF migrations, managed secrets and least-privilege database access. Automatic interest processing is in-process, not a durable external job. The demo uses a single server and a privileged SQL login; a public production service would require TLS, hardened cookie configuration, monitoring, high availability, disaster recovery and regulatory review. Session cookies may become invalid after the app container is recreated. Pure calculation tests do not replace database-backed concurrency and maturity settlement tests.
+This is not production banking software. It lacks KYC, MFA, forgot-password and mandatory initial password rotation flows, a durable ledger with request idempotency keys, backup/restore testing, EF migrations, managed secrets and least-privilege database access. Automatic interest processing is in-process, not a durable external job. The demo uses a single server and a privileged SQL login; a public production service would require TLS, hardened cookie configuration, monitoring, high availability, disaster recovery and regulatory review. Session cookies may become invalid after the app container is recreated. Unit tests use EF Core's in-memory provider, so they do not replace SQL-backed concurrency tests.
 
 ## Interest processing and presentation
 
@@ -121,6 +137,4 @@ The worker runs once on startup and every 3600 seconds by default, only while th
 
 To present from an Apple Silicon Mac, start EC2, check its current public IPv4 and SSH security group, establish the SSH tunnel and open localhost:8080. An offline demo is not guaranteed because SQL Server does not officially support ARM emulation. Record a backup demo if required.
 
-Password changes update the stored hash; the original seed password in `.env` is not rewritten and no longer authenticates that customer. Cookie validation compares a credential-version digest to the current database hash on authenticated requests; the extra lookup is a deliberate simplicity/security trade-off for this small demo. Already executing requests may finish. The new rate and history APIs do not change the database schema.
-
-The enhanced revision passed all 14 existing unit tests. Rerun builds and tests after any future source changes.
+Password changes update the stored hash; the original seed password in `.env` is not rewritten and no longer authenticates that customer. Cookie validation compares a credential-version digest to the current database hash on authenticated requests; the extra lookup is a deliberate simplicity/security trade-off for this small demo. Already executing requests may finish.

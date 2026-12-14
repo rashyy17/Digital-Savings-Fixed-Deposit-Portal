@@ -16,10 +16,11 @@ Verified on 7 December 2026 UTC, application revision `1c6b0b1`:
 | Financial reconciliation | Both discrepancy queries returned zero rows |
 | Non-zero accrual | Stored interest matched independent SQL calculations (65.75 and 0.66 INR) |
 | Restart persistence | Both containers restarted; all listed balances and totals remained unchanged |
+| Maturity settlement | Isolated database and temporary app container on AWS: a synthetic overdue FD (INR 10,000, 6%, 365 days) settled once with INR 600 interest, INR 10,600 payout, status Matured and exactly one maturity transaction; reprocessing paid nothing more. The demo database was not modified. |
 
 Acceptance coverage includes authentication, role restrictions, customer isolation, duplicate email, CSRF, invalid amounts, insufficient funds, backend FD rates, maturity value calculation, early closure, repeat closure rejection, ledger reconciliation, admin totals, pagination, password change, old-session rejection and same-day interest reprocessing.
 
-The restart check does not establish backup/restore or container replacement recovery. A dedicated maturity settlement test was requested separately; its output has not yet been recorded here. Concurrent financial requests have not been verified with a dedicated integration stress test. These are distinct from the calculation unit tests.
+The restart check does not establish backup/restore or container replacement recovery. Maturity settlement was verified separately in an isolated database (see the table). Concurrent financial requests have not been verified with a dedicated integration stress test. These are distinct from the calculation unit tests.
 
 ## Run automated acceptance checks
 With the EC2 instance running, establish your usual SSH tunnel to the current public IPv4 address. On the Mac, from the repo root:
@@ -62,7 +63,7 @@ Log in again if needed and compare records. To verify DB persistence across a da
 6. 5:00–6:00 — show SQL reports and reconciliation; show the latest unit test count and acceptance output if run.
 7. 6:00–7:00 — show EC2 Mumbai, docker compose ps and health endpoint; explain encrypted SSH tunnel, private database and production limitations.
 
-Do not claim a public live URL. Do not expose passwords, SSH keys, password hashes or AWS account details during recording. A same-day closure earns zero and does not demonstrate a non-zero premature penalty. The unit tests demonstrate that calculation. Non-zero interest accrual has been verified against SQL. Dedicated maturity settlement evidence is pending confirmation, and concurrent transaction integration stress testing remains unverified. Do not edit the live database to simulate these scenarios.
+Do not claim a public live URL. Do not expose passwords, SSH keys, password hashes or AWS account details during recording. A same-day closure earns zero and does not demonstrate a non-zero premature penalty. The unit tests demonstrate that calculation. Non-zero interest accrual has been verified against SQL. Maturity settlement was verified in an isolated database; concurrent transaction integration stress testing remains unverified. Do not edit the live database to simulate these scenarios.
 
 ## Submission checklist
 - Verify remote main matches local HEAD and the repository opens publicly if company rules permit.

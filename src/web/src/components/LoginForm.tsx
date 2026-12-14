@@ -1,0 +1,48 @@
+import { useState, type FormEvent } from 'react';
+
+type Props = {
+  busy: boolean;
+  onLogin: (email: string, password: string) => Promise<boolean>;
+};
+
+export default function LoginForm({ busy, onLogin }: Props) {
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+
+  async function submit(e: FormEvent) {
+    e.preventDefault();
+    if (await onLogin(email, password)) setPassword('');
+  }
+
+  return (
+    <section className="login panel">
+      <div className="eyebrow">DEMO BANKING</div>
+      <h1>Welcome back</h1>
+      <p>Sign in to manage your savings and fixed deposits.</p>
+      <form onSubmit={submit}>
+        <label>
+          Email
+          <input
+            type="email"
+            required
+            autoComplete="username"
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+          />
+        </label>
+        <label>
+          Password
+          <input
+            type="password"
+            required
+            autoComplete="current-password"
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+          />
+        </label>
+        <button disabled={busy}>Sign in</button>
+      </form>
+      <small>Use the customer or administrator credentials supplied by the demo operator.</small>
+    </section>
+  );
+}

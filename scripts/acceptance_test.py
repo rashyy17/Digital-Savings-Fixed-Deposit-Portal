@@ -183,7 +183,7 @@ def main():
     print('\nAcceptance checks completed. New synthetic customers:')
     print(*emails,sep='\n')
     print('Passwords were randomly generated and not retained. Use your own demo accounts for screenshots.')
-    print('Still required: SQL reports, restart persistence, non-zero interest and maturity settlement integration tests (unit tests cover the calculation).')
+    print('Not covered by this script: SQL reports, restart persistence and maturity settlement (see docs/acceptance-and-demo.md).')
     return 0
 if __name__=='__main__':
     try:
