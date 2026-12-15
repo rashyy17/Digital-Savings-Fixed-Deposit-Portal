@@ -8,6 +8,8 @@ A demonstration banking application for managing savings and fixed deposits. Bui
 ## Live demo
 http://3.7.52.34 (hosted on AWS EC2, Mumbai). Click **Create an account** on the sign-in page to register your own customer account and try it out. The site uses plain HTTP, so use a made-up name, email and password, not ones you use elsewhere.
 
+> **Note:** To save AWS credits, the EC2 instance may be stopped when not in use, so the link may not load. If it's down, please contact me and I'll start it. It takes about 3 minutes and the link stays the same. You can also run the app locally with Docker using the steps below.
+
 ## Features
 
 - Customer authentication, savings balance and recent transaction history.
